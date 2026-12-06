@@ -1,5 +1,6 @@
 /* Owner-only meeting surface. Same-origin iframe uses the existing portal
-   loader/session boundary; no token or business payload is sent to a frame. */
+   loader/session boundary; no token or business ledger is sent to a frame.
+   Only four unsaved estimate controls can seed the replacement cost display. */
 (function(root,factory){
   'use strict';
   const api=factory();
@@ -28,13 +29,14 @@
   #stock-sales-meeting:fullscreen iframe{height:calc(100vh - 106px);min-height:400px}
   #stock-sales-meeting.stock-meeting-expanded{max-width:none}
   #stock-sales-meeting.stock-meeting-expanded iframe{height:90vh;min-height:900px}
+  body[data-aaf-unified-production="v1"] [data-all-production-summary="planning-estimate"]{display:none!important}
   @media(max-width:760px){#stock-sales-meeting summary{padding:10px 12px}#stock-sales-meeting .stock-meeting-toolbar{padding:0 12px 10px}#stock-sales-meeting iframe{height:900px}}
   `;
   function createStockSalesMeeting(env){
     const doc=env.document;
     let host=null,status=null,retry=null,expand=null,frame=null,style=null;
     let started=false,active=true,stopped=false,sequence=0,request=null,poll=null;
-    let mountedAuth=null,identityLocked=false;
+    let mountedAuth=null,identityLocked=false,unifiedReady=false;
     const profile=()=>{try{return JSON.parse(env.sessionStorage.getItem('aaf_user')||'null');}catch{return null;}};
     const access=()=>{
       const a=env.AAFStockAccess,u=profile();
@@ -44,6 +46,26 @@
       const token=a.token();return typeof token==='string'&&token?token:null;
     };
     const element=(tag,className,text)=>{const el=doc.createElement(tag);if(className)el.className=className;if(text)el.textContent=text;return el;};
+    // Presentation-only readiness signal from our same-origin embedded view.
+    // Keep the old DOM (including estimate inputs) intact as a safe fallback.
+    // This signal never grants authority or carries ledger/session data.
+    function syncProductionVisibility(){
+      const ready=unifiedReady&&!stopped&&active&&!identityLocked&&frame&&!frame.hidden&&host&&!host.hidden&&mountedAuth!==null&&access()===mountedAuth;
+      if(ready)doc.body.setAttribute('data-aaf-unified-production','v1');
+      else doc.body.removeAttribute('data-aaf-unified-production');
+    }
+    function productionReady(event){
+      if(event.target!==frame||event.detail?.version!=='v1'||typeof event.detail.ready!=='boolean')return;
+      unifiedReady=event.detail.ready;syncProductionVisibility();
+    }
+    function seedProductionEstimates(target){
+      const settings={};
+      for(const key of ['woodPricePerTonne','dailyCapacitySheets','fuelPricePerTonne','fuelTonnesPerDay']){
+        const field=doc.querySelector?.('[data-all-production-summary="planning-estimate"] [data-production-setting="'+key+'"]');
+        if(field&&typeof field.value==='string')settings[key]=field.value;
+      }
+      if(Object.keys(settings).length)target.setAttribute('data-production-estimate-settings',JSON.stringify(settings));
+    }
     function build(){
       if(host)return;
       style=element('style');style.textContent=STYLE;doc.head.append(style);
@@ -68,6 +90,7 @@
     function conceal(message,{hideHost=false}={}){
       if(frame)frame.hidden=true;
       if(host){host.hidden=hideHost;status.textContent=message;retry.hidden=hideHost;expand.disabled=true;}
+      syncProductionVisibility();
     }
     function cancelRequest(){sequence++;if(request){request.abort();request=null;}}
     function stopPoll(){if(poll!==null){env.clearInterval(poll);poll=null;}}
@@ -93,12 +116,15 @@
         }
         if(!frame){
           frame=element('iframe');frame.title='ประชุมติดตามยอดการขาย';frame.referrerPolicy='no-referrer';frame.src=PAGE;frame.loading='eager';
+          seedProductionEstimates(frame);
+          frame.addEventListener('aaf-unified-production-ready',productionReady);
           host.append(frame);
         }
         // Only an explicit retry may rebind an existing draft frame after an
         // identity change, and only after fresh literal-owner server proof.
         mountedAuth=auth;identityLocked=false;
         frame.hidden=false;retry.hidden=true;expand.disabled=false;status.textContent='';
+        syncProductionVisibility();
       }catch{
         if(!stopped&&active&&generation===sequence)conceal('ตรวจสิทธิ์ไม่ได้ชั่วคราว · เก็บร่างไว้ กดตรวจสิทธิ์อีกครั้งได้');
       }finally{
@@ -113,7 +139,7 @@
     return Object.freeze({
       start(){if(started||stopped)return;started=true;env.addEventListener('pagehide',pagehide);env.addEventListener('pageshow',pageshow);env.addEventListener('online',online);env.addEventListener('offline',offline);doc.addEventListener('visibilitychange',visibility);startPoll();verify();},
       refresh:verify,
-      destroy(){if(stopped)return;stopped=true;cancelRequest();stopPoll();env.removeEventListener('pagehide',pagehide);env.removeEventListener('pageshow',pageshow);env.removeEventListener('online',online);env.removeEventListener('offline',offline);doc.removeEventListener('visibilitychange',visibility);host?.remove();style?.remove();},
+      destroy(){if(stopped)return;stopped=true;cancelRequest();stopPoll();syncProductionVisibility();frame?.removeEventListener('aaf-unified-production-ready',productionReady);env.removeEventListener('pagehide',pagehide);env.removeEventListener('pageshow',pageshow);env.removeEventListener('online',online);env.removeEventListener('offline',offline);doc.removeEventListener('visibilitychange',visibility);host?.remove();style?.remove();},
     });
   }
   return {createStockSalesMeeting};
