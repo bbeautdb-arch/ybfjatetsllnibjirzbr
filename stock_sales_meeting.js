@@ -1,0 +1,118 @@
+/* Owner-only meeting surface. Same-origin iframe uses the existing portal
+   loader/session boundary; no token or business payload is sent to a frame. */
+(function(root,factory){
+  'use strict';
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  else if(root?.document){
+    const boot=()=>api.createStockSalesMeeting(root).start();
+    if(root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+  }
+})(typeof window==='undefined'?null:window,function(){
+  'use strict';
+  const API='https://aaf-grade-insight-2569.bbeautybbsoraai.chatgpt.site/api/aaf/portal/session';
+  const PAGE='sales_month_summary.html';
+  const STYLE=`
+  #stock-sales-meeting{width:100%;max-width:1500px;margin:0 auto 16px;border:1px solid #b9d2ca;border-radius:14px;background:#f5faf8;overflow:clip;color:#193442;font:14px/1.5 system-ui,sans-serif}
+  #stock-sales-meeting[hidden],#stock-sales-meeting [hidden]{display:none!important}
+  #stock-sales-meeting summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;cursor:pointer;font-size:16px;font-weight:700;list-style:none}
+  #stock-sales-meeting summary::-webkit-details-marker{display:none}
+  #stock-sales-meeting summary::after{content:'−';font-size:20px;font-weight:500}
+  #stock-sales-meeting:not([open]) summary::after{content:'+'}
+  #stock-sales-meeting .stock-meeting-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 16px 10px}
+  #stock-sales-meeting button,#stock-sales-meeting a{font:inherit;border:1px solid #a9c2ba;border-radius:7px;padding:7px 11px;background:white;color:#185e4c;text-decoration:none;cursor:pointer}
+  #stock-sales-meeting button:disabled{opacity:.55;cursor:default}
+  #stock-sales-meeting .stock-meeting-status{flex:1;min-width:180px;color:#596e68;font-size:13px}
+  #stock-sales-meeting iframe{display:block;width:100%;height:980px;min-height:900px;border:0;background:#edf3f5}
+  #stock-sales-meeting:fullscreen{max-width:none;height:100vh;margin:0;border-radius:0;overflow:auto}
+  #stock-sales-meeting:fullscreen iframe{height:calc(100vh - 106px);min-height:400px}
+  #stock-sales-meeting.stock-meeting-expanded{max-width:none}
+  #stock-sales-meeting.stock-meeting-expanded iframe{height:90vh;min-height:900px}
+  @media(max-width:760px){#stock-sales-meeting summary{padding:10px 12px}#stock-sales-meeting .stock-meeting-toolbar{padding:0 12px 10px}#stock-sales-meeting iframe{height:900px}}
+  `;
+  function createStockSalesMeeting(env){
+    const doc=env.document;
+    let host=null,status=null,retry=null,expand=null,frame=null,style=null;
+    let started=false,active=true,stopped=false,sequence=0,request=null,poll=null;
+    let mountedAuth=null,identityLocked=false;
+    const profile=()=>{try{return JSON.parse(env.sessionStorage.getItem('aaf_user')||'null');}catch{return null;}};
+    const access=()=>{
+      const a=env.AAFStockAccess,u=profile();
+      if(!a||typeof a.isShared!=='function'||typeof a.token!=='function'||a.isShared()!==false)return null;
+      if(new URLSearchParams(env.location.search||'').get('view')==='sales')return null;
+      if(u?.username!=='admin'||u?.role!=='admin')return null;
+      const token=a.token();return typeof token==='string'&&token?token:null;
+    };
+    const element=(tag,className,text)=>{const el=doc.createElement(tag);if(className)el.className=className;if(text)el.textContent=text;return el;};
+    function build(){
+      if(host)return;
+      style=element('style');style.textContent=STYLE;doc.head.append(style);
+      host=element('details');host.id='stock-sales-meeting';host.open=true;
+      host.setAttribute('aria-label','ประชุมขายรายเดือน');
+      const summary=element('summary','','ประชุมขายรายเดือน');
+      const toolbar=element('div','stock-meeting-toolbar');
+      status=element('span','stock-meeting-status');status.setAttribute('role','status');
+      retry=element('button','','ลองตรวจสิทธิ์อีกครั้ง');retry.type='button';retry.hidden=true;retry.addEventListener('click',()=>verify());
+      expand=element('button','','ขยายเต็มจอ');expand.type='button';expand.disabled=true;
+      expand.addEventListener('click',async()=>{
+        if(!frame||frame.hidden)return;
+        host.open=true;
+        if(doc.fullscreenElement===host&&doc.exitFullscreen){await doc.exitFullscreen();return;}
+        try{if(host.requestFullscreen){await host.requestFullscreen();return;}}catch{}
+        host.classList.toggle('stock-meeting-expanded');
+      });
+      const link=element('a','','เปิดหน้าแยก');link.href=PAGE;link.target='_blank';link.rel='noopener noreferrer';
+      toolbar.append(status,retry,expand,link);host.append(summary,toolbar);
+      const anchor=doc.getElementById('stock-report-downloads')||doc.getElementById('stock-summary');
+      if(anchor)anchor.before(host);else doc.body.prepend(host);
+    }
+    function conceal(message,{hideHost=false}={}){
+      if(frame)frame.hidden=true;
+      if(host){host.hidden=hideHost;status.textContent=message;retry.hidden=identityLocked||hideHost;expand.disabled=true;}
+    }
+    function cancelRequest(){sequence++;if(request){request.abort();request=null;}}
+    function stopPoll(){if(poll!==null){env.clearInterval(poll);poll=null;}}
+    function startPoll(){if(poll===null&&!stopped&&active)poll=env.setInterval(()=>{if(!doc.hidden)verify();},30000);}
+    async function verify(){
+      if(stopped||!active||doc.hidden)return;
+      const auth=access();
+      if(!auth){cancelRequest();if(mountedAuth!==null)identityLocked=true;conceal('บัญชีหรือสิทธิ์เปลี่ยน · เก็บหน้าร่างเดิมไว้ แต่ไม่แสดงข้อมูล',{hideHost:true});return;}
+      build();host.hidden=false;
+      if(mountedAuth!==null&&auth!==mountedAuth)identityLocked=true;
+      if(identityLocked){cancelRequest();conceal('เซสชันเปลี่ยน · หน้าร่างเดิมยังเก็บไว้ กรุณาเปิดหน้าแยกด้วยบัญชีปัจจุบัน');return;}
+      if(request)return;
+      const generation=++sequence,controller=new env.AbortController();request=controller;
+      const timeout=env.setTimeout(()=>controller.abort(),15000);retry.disabled=true;
+      if(!frame)status.textContent='กำลังตรวจสิทธิ์บัญชีเจ้าของ…';
+      try{
+        const response=await env.fetch(API,{method:'GET',cache:'no-store',headers:{Authorization:'Bearer '+auth},signal:controller.signal});
+        const data=await response.json();
+        if(stopped||!active||generation!==sequence)return;
+        if(access()!==auth){if(frame)identityLocked=true;conceal('บัญชีเปลี่ยนระหว่างโหลด · ไม่แสดงผลจากเซสชันเดิม',{hideHost:!access()});return;}
+        if(!response.ok||data?.ok!==true||data.user?.username!=='admin'||data.user?.role!=='admin'){
+          conceal('ยังยืนยันสิทธิ์เจ้าของไม่ได้ · หน้าสต๊อกและร่างเดิมไม่เปลี่ยน');return;
+        }
+        if(!frame){
+          frame=element('iframe');frame.title='สรุปยอดขายรายเดือน AAF';frame.referrerPolicy='no-referrer';frame.src=PAGE;frame.loading='eager';
+          mountedAuth=auth;host.append(frame);
+        }
+        frame.hidden=false;retry.hidden=true;expand.disabled=false;status.textContent='';
+      }catch{
+        if(!stopped&&active&&generation===sequence)conceal('ตรวจสิทธิ์ไม่ได้ชั่วคราว · เก็บร่างไว้ กดตรวจสิทธิ์อีกครั้งได้');
+      }finally{
+        env.clearTimeout(timeout);if(request===controller)request=null;if(retry)retry.disabled=false;
+      }
+    }
+    const pagehide=()=>{active=false;cancelRequest();stopPoll();conceal('พักหน้าประชุมขาย · รอตรวจสิทธิ์เมื่อกลับมา');};
+    const pageshow=()=>{if(stopped)return;active=true;startPoll();verify();};
+    const visibility=()=>{if(!doc.hidden)verify();};
+    const online=()=>verify();
+    const offline=()=>{cancelRequest();conceal('เครือข่ายไม่พร้อม · เก็บร่างไว้ รอตรวจสิทธิ์อีกครั้ง');};
+    return Object.freeze({
+      start(){if(started||stopped)return;started=true;env.addEventListener('pagehide',pagehide);env.addEventListener('pageshow',pageshow);env.addEventListener('online',online);env.addEventListener('offline',offline);doc.addEventListener('visibilitychange',visibility);startPoll();verify();},
+      refresh:verify,
+      destroy(){if(stopped)return;stopped=true;cancelRequest();stopPoll();env.removeEventListener('pagehide',pagehide);env.removeEventListener('pageshow',pageshow);env.removeEventListener('online',online);env.removeEventListener('offline',offline);doc.removeEventListener('visibilitychange',visibility);host?.remove();style?.remove();},
+    });
+  }
+  return {createStockSalesMeeting};
+});
