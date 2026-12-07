@@ -115,7 +115,7 @@
     window.AAFSalesPreview?.setAccess?.({...controllerEvidence(data),refreshReport});
     window.AAFOrderReview?.setAccess?.({...controllerEvidence(data),ok:data.ok,actor:data.actor,permissions:data.permissions,annotationAccess:data.annotationAccess,refreshReport,currentMonthSold:data.currentMonthSold,currentAllocation:data.currentAllocation});
     if($('stock-sales-tools'))$('stock-sales-tools').hidden=!salesLink;
-    if($('stock-sales-state'))$('stock-sales-state').textContent='โหลดจากส่วนกลางล่าสุด '+dateText(new Date().toISOString())+' · รายงาน '+(data.report?.reportDate||'—')+' · รุ่นข้อมูล '+data.revision+' · '+data.rows.length+' สเปก';
+    if($('stock-sales-state'))$('stock-sales-state').textContent='สำหรับฝ่ายขาย · รุ่นข้อมูล '+data.revision;
     $('global-exchange-rate').value=data.exchangeRate;$('global-exchange-rate').disabled=!isOwner();
     $('main-title').textContent='📦 Stock AAF Update '+(data.report?'ข้อมูลประจำวันที่ '+formatThaiReportDate(data.report.reportDate):'ยังไม่มีข้อมูลส่วนกลาง');
     $('stock-user').textContent=(user?.name||'')+' · '+(salesLink?'หน้าสำหรับฝ่ายขาย · สิทธิ์ตามบัญชี':isOwner()?'เจ้าของบัญชี':can('followup')?'ฝ่ายขาย · ลงติดตามได้':'ดูข้อมูลเท่านั้น');
@@ -123,7 +123,7 @@
     if(isOwner()){$('followup-editor').innerHTML='<option value="">ยังไม่กำหนดผู้ลงติดตาม</option>'+(data.salesUsers||[]).map(u=>'<option value="'+esc(u.username)+'">'+esc(u.name+' ('+u.username+')')+'</option>').join('');$('followup-editor').value=data.followupEditors?.[0]||'';}
     $('btn-open-auto-mail-import').hidden=!isOwner();$('btn-sync-price').hidden=!isOwner();
     $('stock-owner-tools').hidden=!(isOwner()&&can('import'));
-    $('stock-owner-state').textContent=(user?.name||'')+' · เจ้าของบัญชี · รายงาน '+(data.report?.reportDate||'—')+' · รุ่นข้อมูล '+data.revision+' · '+data.rows.length+' สเปก';
+    $('stock-owner-state').textContent=(user?.name||'')+' · เจ้าของบัญชี · รุ่นข้อมูล '+data.revision;
     const file=document.querySelector('input[type=file]');if(file)file.closest('label').hidden=!isOwner();
     const hasPortal=!capability&&['admin','sales'].includes(session?.role);
     $('stock-nav-home').hidden=!hasPortal;$('stock-nav-sales').hidden=!hasPortal;
@@ -247,3 +247,4 @@
     window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
   };
 })();
+

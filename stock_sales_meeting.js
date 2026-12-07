@@ -84,7 +84,10 @@
         host.classList.toggle('stock-meeting-expanded');
       });
       toolbar.append(status,retry,expand);host.append(summary,toolbar);
-      const anchor=doc.getElementById('stock-report-downloads')||doc.getElementById('stock-summary');
+      const downloads=doc.getElementById('stock-report-downloads'),stock=doc.getElementById('stock-summary');
+      // Downloads may already live in the consolidated report hero. Mount the
+      // meeting before the report, never inside its replaceable render subtree.
+      const anchor=stock?.contains?.(downloads)?stock:downloads||stock;
       if(anchor)anchor.before(host);else doc.body.prepend(host);
     }
     function conceal(message,{hideHost=false}={}){
@@ -144,3 +147,4 @@
   }
   return {createStockSalesMeeting};
 });
+
