@@ -10,6 +10,10 @@
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const valid=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0;
   const count=value=>Number.isSafeInteger(value)&&value>=0;
+  // The existing stock summary serializes revision as text; the authenticated
+  // sales projection retains its numeric revision. Compare the same safe ID,
+  // without accepting empty/coerced/fractional values as a stock revision.
+  const revisionId=value=>count(value)?String(value):typeof value==='string'&&/^(0|[1-9]\d*)$/.test(value)&&count(Number(value))?value:null;
   const n=value=>valid(value)?value.toLocaleString('th-TH',{maximumFractionDigits:2}):'—';
   const currentMonth=now=>new Date(Number(now)+7*3600000).toISOString().slice(0,7);
   const label=month=>new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',month:'long',year:'numeric'}).format(new Date(month+'-01T00:00:00+07:00'));
@@ -24,7 +28,7 @@
         !Number.isFinite(Date.parse(source.capturedAt||''))||Date.parse(source.capturedAt)>Number(now)||currentMonth(Date.parse(source.capturedAt))!==month||
         !(typeof source.checksum==='string'&&source.checksum||source.checksum===null&&/^derived-fnv1a32-[a-f0-9]{8}$/.test(value.proof.projectionChecksum||'')&&value.proof.checksumBasis==='derived-whitelisted-current-month-projection-not-native-source-checksum'))
         return pending('ข้อมูลขายยังไม่ยืนยันว่าเป็นเดือนปัจจุบัน · ไม่ใช้เดือนที่เลือกย้อนหลังแทน',now);
-      if(!warehouse||!stock||stock.reportDate!==warehouse.stockReportDate||stock.revision!==warehouse.stockRevision)
+      if(!warehouse||!stock||!count(stock.revision)||stock.reportDate!==warehouse.stockReportDate||revisionId(stock.revision)!==revisionId(warehouse.stockRevision))
         return pending('ฐานสต๊อกของหน้าประชุมกับหน้าสต๊อกไม่ตรงกัน · รออ่านฐานเดียวกันโดยไม่เปลี่ยนยอดคลัง',now);
       const check=(group,categories)=>{
         if(!Array.isArray(group?.rows)||!group.summary)return false;

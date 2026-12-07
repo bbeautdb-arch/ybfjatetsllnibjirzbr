@@ -11,6 +11,20 @@ const summary=rows=>({orders:new Set(rows.map(r=>r.orderId)).size,customers:new 
 const group=(id,rows)=>({id,rows,summary:summary(rows),finance:{received:{USD:40,THB:20,missing:0},outstanding:{USD:60,THB:0,missing:0,schedule:{thisMonth:{USD:60,THB:0},otherMonths:{USD:0,THB:0},unknownMonth:{USD:0,THB:0}}},lc:{received:{USD:0,THB:0}},pendingDocuments:[]}});
 function fixture(){const rows=[row('a','loaded',10),row('b','waiting',20),row('c','confirmed',30)],confirmed=group('confirmed-all',rows);confirmed.loaded=group('loaded',rows.filter(r=>r.category==='loaded'));confirmed.pending=group('pending',rows.filter(r=>r.category!=='loaded'));confirmed.vessel=group('waiting',rows.filter(r=>r.category==='waiting'));confirmed.pi=group('confirmed',rows.filter(r=>r.category==='confirmed'));return{schemaVersion:'aaf-sales-current-stock-cards-v1',available:true,complete:true,month,proof:{source:{month,mode:'live',connectorVerified:true,capturedAt,checksum:null},stock:{reportDate:day,revision:7,checksum:null},projectionChecksum:'derived-fnv1a32-01234567',checksumBasis:'derived-whitelisted-current-month-projection-not-native-source-checksum'},groups:{confirmed,negotiation:group('negotiation',[row('n','negotiation',5)])}};}
 test('fresh canonical groups retain confirmed=loaded+vessel+PI and separated exact-size equivalents',()=>{const v=fixture(),before=copy(v),out=api.validate(v,warehouse,now);assert.equal(out.available,true);assert.equal(out.groups.confirmed.summary.sheets,60);assert.equal(out.groups.confirmed.pending.summary.sheets,50);assert.deepEqual(v,before);});
+test('real warehouseProjection string revision matches the numeric canonical sales proof without changing stock',()=>{
+  const model={reportDate:day,revision:'7',rows:[{key:'synthetic-sheet',unit:'sheet',w:1220,l:2440,t:2.5,grade:'AAA',qty:100,freeQty:50,committedQty:50}]},before=copy(model);
+  const projected=header.warehouseProjection(model),projectionBefore=copy(projected);
+  assert.equal(projected.stockRevision,'7');
+  assert.equal(api.validate(fixture(),projected,now).available,true);
+  const html=header.render(null,new Set(),projected,'',null,null,null,fixture());
+  assert.match(card(html,'sold'),/ss-overview-quantity/);
+  assert.doesNotMatch(card(html,'sold'),/ฐานสต๊อกของหน้าประชุมกับหน้าสต๊อกไม่ตรงกัน/);
+  assert.deepEqual(model,before);assert.deepEqual(projected,projectionBefore);
+  for(const revision of ['',null,undefined,false,'7.0','07','7junk',-1,7.1,'9007199254740992','8']){
+    const invalid=header.warehouseProjection({...model,revision});
+    assert.equal(api.validate(fixture(),invalid,now).available,false,String(revision));
+  }
+});
 test('native checksum absence is explicit derived proof, never fabricated native SHA',()=>{const v=fixture();assert.equal(api.validate(v,warehouse,now).available,true);delete v.proof.projectionChecksum;assert.equal(api.validate(v,warehouse,now).available,false);});
 test('month, auth/source freshness, future timestamp and stock identity mismatches fail closed',()=>{for(const change of [v=>v.month='2020-01',v=>v.proof.source.month='2020-01',v=>v.proof.source.mode='snapshot',v=>v.proof.source.connectorVerified=false,v=>v.proof.source.capturedAt=new Date(now+100000).toISOString(),v=>v.proof.stock.revision=8,v=>v.proof.stock.reportDate='2020-01-01',v=>v.available=false]){const v=fixture();change(v);assert.equal(api.validate(v,warehouse,now).available,false,String(change));}});
 test('tampered source quantities, sums or repeated rows are not accepted as current cards',()=>{for(const change of [v=>v.groups.confirmed.summary.sheets++,v=>v.groups.confirmed.rows.push(copy(v.groups.confirmed.rows[0])),v=>v.groups.confirmed.pending.rows.pop(),v=>v.groups.confirmed.rows[0].equivalent25=999,v=>v.groups.confirmed.rows[0].lengthMm=2000]){const v=fixture();change(v);assert.equal(api.validate(v,warehouse,now).available,false,String(change));}});
