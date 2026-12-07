@@ -40,7 +40,7 @@
   // Price drafts remain a separate exact-spec catalog workflow. Reuse the
   // same node during report repaint; never discard edits or unlock annotations.
   function retainPriceSurface(){
-    const panel=root?.querySelector('[data-stock-price-panel-host]'),active=document.activeElement;
+    const panel=window.AAFStockDeclutter?.getPriceHost(root)||root?.querySelector('[data-stock-price-panel-host]'),active=document.activeElement;
     const focused=panel?.contains(active)?active:null;
     panel?.remove();return {panel,focused};
   }
@@ -56,6 +56,7 @@
       if(!refresh)return false;refresh.click();return true;
     }});
     if(retained.focused?.isConnected)retained.focused.focus({preventScroll:true});
+    window.AAFStockDeclutter?.restore(root);
   }
   const expandedThickness=new Set();
   const expandedThicknessProduction=new Set();
@@ -225,6 +226,8 @@
     const m={rows,total,grades:[...grades],thickness:[...thickness],thicknessGrades:orderedThicknessGrades,aging,agingEquivalent,agingEquivalentByThickness:[...agingEquivalentByThickness],reportDate:data.report.reportDate,updatedAt:data.updatedAt,importedAt:data.importedAt,revision:String(data.revision??''),exchangeRate:data.exchangeRate,sourceRowCount:data.report.sourceRowCount,renderedAt:new Date().toISOString(),cash,cashError,sold,currentMonthSold,reservationPlan};
     m.currentAllocation=window.AAFOrderHeader?.currentAllocationView(data.currentAllocation,currentWarehouse(m),currentMonthSold)||null;
     m.productionLoading=data.currentAllocation?.productionLoading||null;
+    m.snapshotChecksum=data.report.checksum??null;
+    m.savedProductionCustomers=data.savedProductionCustomers??null;
     // Separate immutable display projection. Raw Aging above remains on the
     // mail's original specifications; follow only the server's saved move graph.
     m.postTransferAging=window.AAFStockAgingProjection?.build(data)||{status:'pending',reason:'ยังโหลดตัวตรวจ Aging หลังโยกไม่ครบ'};
@@ -259,7 +262,7 @@
       if(!['sheet','strip'].includes(r.unit)||typeof r.grade!=='string'||!r.grade.trim()||!['w','l','t'].every(k=>Number.isFinite(Number(r[k]))&&Number(r[k])>0)||!['qty','committedQty','reservedInStockQty','reservedProductionQty'].every(k=>finite(r[k]))||!same(r.reservedInStockQty,Math.min(r.qty,r.committedQty))||!same(r.reservedInStockQty+r.reservedProductionQty,r.committedQty))return pending('จำนวน ขนาด เกรด หรือหน่วยไม่ครบ/ไม่ตรงกัน หรือจำนวนละเอียดเกินสองตำแหน่ง · ไม่ปัดยอดหรือใช้ศูนย์แทน');
       if(!grouped.has(r.grade))grouped.set(r.grade,{grade:r.grade,byUnit:{sheet:0,strip:0},specs:[]});
       const group=grouped.get(r.grade);group.byUnit[r.unit]+=r.reservedProductionQty;byUnit[r.unit]+=r.reservedProductionQty;
-      if(r.reservedProductionQty>0)group.specs.push({w:Number(r.w),l:Number(r.l),unit:r.unit,qty:r.reservedProductionQty});
+      if(r.reservedProductionQty>0)group.specs.push({key:r.key,w:Number(r.w),l:Number(r.l),unit:r.unit,qty:r.reservedProductionQty});
     }
     if(expected.length!==grouped.size||expected.some(([grade,v])=>!grouped.has(grade)||['sheet','strip'].some(unit=>!same(grouped.get(grade).byUnit[unit],v.byUnit?.[unit]?.reservedProductionQty)))||['sheet','strip'].some(unit=>!same(byUnit[unit],parent.byUnit?.[unit]?.reservedProductionQty)))return pending('ยอดรายขนาดไม่ตรงกับยอดเกรด/ความหนาที่บันทึก · รอตรวจ ไม่แสดงยอดประมาณ');
     return {status:'saved-plan',grades:expected.map(([grade])=>grouped.get(grade)).filter(g=>g.specs.length),byUnit,fractional:rows.some(r=>!Number.isInteger(r.reservedProductionQty))};
@@ -408,10 +411,12 @@
   }
   function thicknessProductionHTML(m,key){
     const result=thicknessProduction(m,key),shown=thicknessLabel(key),basis=`รายงานเมล ${reportDay(m.reportDate)} · รุ่น ${m.revision||'ยังไม่ระบุ'}`;
+    const customerView=window.AAFStockProductionCustomers?.build(m);
+    const customerHTML=(r,grade)=>window.AAFStockProductionCustomers?.renderSpec(customerView,{key:r.key,w:r.w,l:r.l,t:Number(key),grade,unit:r.unit,qty:r.qty})||'<div class="ss-production-customers-pending">รอยืนยันลูกค้าจากแผนจองชุดเดียวกัน</div>';
     const scope='รวมภาระทุกเดือนในแผนที่บันทึก ไม่ใช่เฉพาะเดือนนี้ และไม่ยืนยันว่าครอบคลุมออเดอร์ใหม่ทุกเดือน';
     const plan=m.reservationPlan,planIdentified=/^sha256:[a-f0-9]{64}$/.test(plan?.checksum||'')&&Number.isFinite(Date.parse(plan?.capturedAt));
     const source=planIdentified?' · อ่านต้นทางแผน '+when(plan.capturedAt):' · หลักฐานระบุชุดแผนยังไม่ครบ ยอดนี้อ่านจากค่าจองที่บันทึก';
-    return `<h4>ต้องผลิตเพิ่ม · ${esc(shown)} มม. · ตามแผนที่บันทึก</h4><p class="ss-production-basis">${esc(basis+source)}<br>${esc(scope)}</p><p class="ss-production-warning" data-thickness-production-warning="${esc(key)}" role="status">${esc(thicknessProductionWarning(m))}</p>${result.status==='pending'?`<p class="ss-production-pending" role="status">ยังยืนยันรายการต้องผลิตเพิ่มไม่ได้: ${esc(result.reason)}</p>`:!result.grades.length?`<p class="ss-production-empty">ไม่มีรายการต้องผลิตเพิ่มสำหรับความหนา ${esc(shown)} มม. ตามแผนที่บันทึก</p>`:`<div class="ss-production-grade-list">${result.grades.map(g=>`<div class="ss-production-grade" data-production-grade="${esc(g.grade)}"><h5><span>${esc(shown+' '+g.grade)}</span><b>${productionQuantity(g.byUnit)}</b></h5><ul>${g.specs.map(r=>`<li data-production-spec><span>${number(r.w,3)} × ${number(r.l,3)} มม.</span><b>${number(r.qty)} ${r.unit==='sheet'?'แผ่น':'ชิ้นไม้แถบ'}</b></li>`).join('')}</ul></div>`).join('')}</div><p class="ss-production-total"><strong>รวมต้องผลิตเพิ่ม · ${esc(shown)} มม.</strong><b>${productionQuantity(result.byUnit)}</b></p>${result.fractional?'<p class="ss-production-fraction">มียอดทศนิยมตามแผนจัดสรร เช่น ส่วนแบ่งเกรด MIX · ยังไม่ปัดเป็นคำสั่งผลิต</p>':''}`}<p class="ss-production-note">เป็นรายละเอียดของคอลัมน์ “จองต้องผลิตเพิ่ม” ไม่บวกซ้ำ · ไม่เอาของต่างขนาด/เกรด/ความหนามาหักกัน ไม่หัก Physical ซ้ำ</p>`;
+return `<h4>ต้องผลิตเพิ่ม · ${esc(shown)} มม. · ตามแผนที่บันทึก</h4><p class="ss-production-basis">${esc(basis+source)}<br>${esc(scope)}</p><p class="ss-production-warning" data-thickness-production-warning="${esc(key)}" role="status">${esc(thicknessProductionWarning(m))}</p>${result.status==='pending'?`<p class="ss-production-pending" role="status">ยังยืนยันรายการต้องผลิตเพิ่มไม่ได้: ${esc(result.reason)}</p>`:!result.grades.length?`<p class="ss-production-empty">ไม่มีรายการต้องผลิตเพิ่มสำหรับความหนา ${esc(shown)} มม. ตามแผนที่บันทึก</p>`:`<div class="ss-production-grade-list">${result.grades.map(g=>`<div class="ss-production-grade" data-production-grade="${esc(g.grade)}"><h5><span>${esc(shown+' '+g.grade)}</span><b>${productionQuantity(g.byUnit)}</b></h5><ul>${g.specs.map(r=>`<li data-production-spec><span>${number(r.w,3)} × ${number(r.l,3)} มม.</span><b>${number(r.qty)} ${r.unit==='sheet'?'แผ่น':'ชิ้นไม้แถบ'}</b>${customerHTML(r,g.grade)}</li>`).join('')}</ul></div>`).join('')}</div><p class="ss-production-total"><strong>รวมต้องผลิตเพิ่ม · ${esc(shown)} มม.</strong><b>${productionQuantity(result.byUnit)}</b></p>${result.fractional?'<p class="ss-production-fraction">มียอดทศนิยมตามแผนจัดสรร เช่น ส่วนแบ่งเกรด MIX · ยังไม่ปัดเป็นคำสั่งผลิต</p>':''}`}<p class="ss-production-note">เป็นรายละเอียดของคอลัมน์ “จองต้องผลิตเพิ่ม” ไม่บวกซ้ำ · ไม่เอาของต่างขนาด/เกรด/ความหนามาหักกัน ไม่หัก Physical ซ้ำ</p>`;
   }
   function repaintThicknessProductionWarnings(){
     for(const node of root?.querySelectorAll('[data-thickness-production-warning]')||[])node.textContent=thicknessProductionWarning(latest);
@@ -1139,6 +1144,19 @@
     [data-aaf-stock-summary] .ss-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin:20px 0;font-size:12px;color:#52657a}
     [data-aaf-stock-summary] .ss-values b{display:block;color:#172b42;font-size:19px;font-weight:600;margin-top:4px}
     [data-aaf-stock-summary] .ss-help{font-size:12px;color:#52657a;line-height:1.8;margin:12px 0 18px}
+    #stock-summary [data-stock-declutter-hide]{display:none!important}
+    #stock-summary .ss-production-grade>ul>li[data-production-spec]{flex-wrap:wrap;gap:6px 12px}
+    #stock-summary .ss-production-customers{flex:0 0 100%;min-width:0;margin-top:6px;padding:10px 12px;background:#f4f8f6;border:1px solid #d5e3dc;border-radius:10px;white-space:normal;font-size:14px;line-height:1.55}
+    #stock-summary .ss-production-customers ul{list-style:none;padding:0;margin:6px 0 0}
+    #stock-summary .ss-production-customers li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;padding:8px 0;border-bottom:1px solid #dce7e1;align-items:start}
+    #stock-summary .ss-production-customers li:last-child{border-bottom:0}
+    #stock-summary .ss-production-customers li span{min-width:0;overflow-wrap:anywhere}
+    #stock-summary .ss-production-customers li>b{font-variant-numeric:tabular-nums;text-align:right;font-size:14px}
+    #stock-summary .ss-production-customers small{display:block;font-size:13px;font-weight:400;color:#546b60;white-space:normal}
+    #stock-summary .ss-production-customers-pending{color:#8b5a20;font-size:13px}
+    @media(max-width:600px){#stock-summary .ss-production-customers li{grid-template-columns:1fr;gap:4px}#stock-summary .ss-production-customers li>b{text-align:left}}
+    #stock-summary [data-stock-declutter-controls]{margin:12px 0}
+    #stock-summary #stock-owner-plan-tools [data-stock-price-panel-host]{margin:12px 0}
     [data-aaf-stock-summary] .ss-section-title{display:flex;align-items:center;gap:10px;margin:30px 0 15px;border-bottom:1px solid #cfdae4;padding-bottom:12px;flex-wrap:wrap}
     [data-aaf-stock-summary] .ss-section-title>span{background:#142c42;color:white;font-size:12px;padding:5px 8px;border-radius:6px}
     [data-aaf-stock-summary] .ss-section-title h3{margin:0;font-size:20px;font-weight:700}
