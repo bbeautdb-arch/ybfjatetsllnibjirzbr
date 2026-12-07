@@ -529,7 +529,7 @@
   function physicalEquivalentsHTML(physical){
     const c=boundPhysicalComposition(physical);
     return '<div class="ss-physical-equivalent-breakdown">'+[['eq4x8','area','เทียบ 4×8 ความหนาเดิม · รวมไม้แถบ'],['eq25','volume','เทียบ 4×8 หนา 2.5 · รวมไม้แถบ']].map(([field,id,label])=>
-      `<div class="ss-physical-equivalent" data-physical-equivalent="${id}">${line(label,n(physical[field])+' แผ่นเทียบ')}${c?['nonstandard','strip'].filter(kind=>c.groups[kind].quantity>0).map(kind=>{const g=c.groups[kind];return `<div class="ss-physical-subset" data-physical-equivalent-group="${kind}">${line('↳ '+(kind==='strip'?'เฉพาะไม้แถบ':'เฉพาะที่ไม่ใช่ขนาดปกติ'),physicalNumber(g[field],field)+' แผ่นเทียบ')}${physicalGradesHTML(g,field,'แผ่นเทียบ')}</div>`;}).join(''):''}</div>`
+      `<div class="ss-physical-equivalent" data-physical-equivalent="${id}">${line(label,n(physical[field])+' แผ่นเทียบ')}${c?['normal','nonstandard','strip'].filter(kind=>kind==='normal'||c.groups[kind].quantity>0).map(kind=>{const g=c.groups[kind];return `<div class="ss-physical-subset" data-physical-equivalent-group="${kind}">${line('↳ '+({normal:'เฉพาะไม้ขนาดปกติ 1220×2440',nonstandard:'เฉพาะที่ไม่ใช่ขนาดปกติ',strip:'เฉพาะไม้แถบ'}[kind]),physicalNumber(g[field],field)+' แผ่นเทียบ')}${physicalGradesHTML(g,field,'แผ่นเทียบ')}</div>`;}).join(''):''}</div>`
     ).join('')+'</div>';
   }
   function receiptsHTML(info, fx) {
