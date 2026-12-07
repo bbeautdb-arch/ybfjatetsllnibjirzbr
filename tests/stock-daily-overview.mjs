@@ -55,13 +55,14 @@ const card=(html,id)=>element(html,`data-stock-card="${id}"`);
 const overview=(html,id)=>element(card(html,id),'class="ss-card-overview"');
 const details=(html,id)=>element(card(html,id),`id="ss-card-details-${id}"`);
 
-test('overview hides only the central timestamp/spec subtitle, preserving source data and all cards',()=>{
+test('overview removes duplicate daily heading while preserving controls, source data and all cards',()=>{
   const m=model();m.salesSummary=summary();
   const before=JSON.stringify(m),html=api.renderDailyOverview(m);
   const header=element(html,'class="ss-overview-header"');
-  assert.match(header,/<small hidden>ข้อมูลส่วนกลาง [^<]+ · 2 สเปก<\/small>/);
-  assert.match(header,/<h3>ภาพรวมสต๊อกและยอดขาย<\/h3>/);
-  assert.equal((header.match(/\bhidden\b/g)||[]).length,1);
+  assert.doesNotMatch(header,/AAF · DAILY OVERVIEW|ภาพรวมสต๊อกและยอดขาย|ข้อมูลส่วนกลาง/);
+  assert.match(header,/data-stock-overview-action="collapse"/);
+  assert.match(header,/data-stock-overview-action="expand"/);
+  assert.match(header,/ss-overview-download/);
   assert.equal(element(html,'class="ss-kpis"'),`<div class="ss-kpis">${api.renderKpis(m.salesSummary,m)}</div>`);
   assert.match(html,/class="ss-overview-footer">สต๊อกและ Free ใช้ราคาสต๊อก · กลุ่มขาย\/เจรจาใช้หลักฐานเงินหน้า 09/);
   assert.equal(JSON.stringify(m),before);
@@ -300,3 +301,4 @@ test('overview export fits the fixed canvas and only collapses the detached capt
   assert.doesNotMatch(download,/expandedCards\.(?:add|delete|clear)/,'export must not change on-screen expansion choices');
   assert.match(download,/AAF_Daily_Overview_/);assert.match(download,/AAF_Stock_Summary_/);
 });
+
