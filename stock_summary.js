@@ -16,7 +16,7 @@
   const blank=()=>({qty:0,baseQty:0,freeQty:0,committedQty:0,reservedInStockQty:0,reservedProductionQty:0,stripEq4x8:0,stripEq:0,eq4x8:0,eq:0,value:0,freeValue:0,freeEq4x8:0,freeEq:0,reservedEq4x8:0,reservedEq:0,reservedValue:0,reservedUnpricedQty:0,agingBaseQty:0,aging90:0,aging180:0,agingOver180:0,count:0,byUnit:{sheet:blankUnit(),strip:blankUnit()}});
   const add=(s,r)=>{for(const k of ['qty','baseQty','freeQty','committedQty','reservedInStockQty','reservedProductionQty','stripEq4x8','stripEq','eq4x8','eq','value','freeValue','freeEq4x8','freeEq','reservedEq4x8','reservedEq','reservedValue','reservedUnpricedQty','agingBaseQty','aging90','aging180','agingOver180'])s[k]+=r[k];s.count++;const unit=s.byUnit[r.unit];if(unit){for(const k of Object.keys(unit).filter(k=>k!=='count'))unit[k]+=r[k];unit.count++;}return s;};
   let latest=null,exporting=false,canvasLoader=null,headerExchangeRate=null,savedStockCatalog=null;
-  let orderHeader=null,orderHeaderError='กำลังรอชุดรายงานเดือนที่ตรวจครบ',currentSalesGroups=null;
+  let orderHeader=null,orderHeaderError='กำลังรอชุดรายงานเดือนที่ตรวจครบ',currentSalesGroups=null,liveSalesCards;
   const expandedCards=new Set();
   const expandedPhysicalGrades=new Set();
   const physicalGradeKey=node=>JSON.stringify([node.closest('[data-physical-group]')?.dataset.physicalGroup,node.dataset.physicalGrade]);
@@ -728,7 +728,7 @@
     // Legacy whole-ledger callbacks remain active for catalog/export services,
     // but must never overwrite it or leak an old month after a failed reload.
     if(window.AAFOrderHeader){
-      return window.AAFOrderHeader.render(orderHeader,expandedCards,currentWarehouse(m),orderHeaderError,m?.currentMonthSold,m?.currentAllocation,currentSalesGroups);
+      return window.AAFOrderHeader.render(orderHeader,expandedCards,currentWarehouse(m),orderHeaderError,m?.currentMonthSold,m?.currentAllocation,currentSalesGroups,liveSalesCards);
     }
     if(!summary){const basic=basicStockKpis(m);if(basic)return basic;}
     if(summary?.version>=2)return partitionKpiHTML(summary,m);
@@ -797,7 +797,7 @@
     currentSalesGroups=window.AAFCurrentSalesGroups?.view(currentSalesGroups,currentMonthSold)||null;
     // Reuse authenticated polls. Do not rebuild Physical, tables or editors.
     const holder=document.createElement('div');
-    holder.innerHTML=window.AAFOrderHeader.render(null,expandedCards,warehouse,'',currentMonthSold,currentAllocation,currentSalesGroups);
+    holder.innerHTML=window.AAFOrderHeader.render(null,expandedCards,warehouse,'',currentMonthSold,currentAllocation,currentSalesGroups,liveSalesCards);
     const freeSurface=retainFreeSurface();
     for(const id of ['sold','reserved','free']){
       const card=root?.querySelector('.ss-kpis [data-stock-card="'+id+'"]'),replacement=holder.querySelector('[data-stock-card="'+id+'"]');
@@ -817,6 +817,23 @@
   }
   function invalidateCurrentMonthSold(){
     setCurrentMonthSold(null);
+  }
+  function setLiveSalesCards(value){
+    // Owner iframe emits a read-only canonical projection, never a token or
+    // stock/plan payload. Only replace the two sales cards and keep every
+    // Physical/Free editor, saved value and open draft DOM node intact.
+    const next=value&&typeof value==='object'?JSON.parse(JSON.stringify(value)):null;
+    if(JSON.stringify(liveSalesCards)===JSON.stringify(next))return;
+    liveSalesCards=next;
+    if(!latest||!root||!window.AAFStockLiveSalesCards)return;
+    const warehouse=currentWarehouse(latest),holder=document.createElement('div');
+    const opened=new Set([...root.querySelectorAll('[data-live-sales-detail]')].filter(node=>node.open).map(node=>node.dataset.liveSalesDetail));
+    for(const id of ['sold','reserved']){
+      holder.innerHTML=window.AAFStockLiveSalesCards.renderCard(id,liveSalesCards,expandedCards,warehouse);
+      const current=root.querySelector('.ss-kpis [data-stock-card="'+id+'"]'),replacement=holder.querySelector('[data-stock-card="'+id+'"]');
+      if(current&&replacement)current.replaceWith(replacement);
+    }
+    root.querySelectorAll('[data-live-sales-detail]').forEach(node=>{node.open=opened.has(node.dataset.liveSalesDetail);});
   }
   function currentWarehouse(m){
     try{return window.AAFOrderHeader?.warehouseProjection(m)||null;}
@@ -876,7 +893,7 @@
     return 'สต๊อก '+(m?.reportDate||'รอยืนยัน')+' · '+sales+(fx.rate!==null?' · USD/THB '+number(fx.rate,4)+' ('+fx.status+')':' · ยังไม่ยืนยันเรท USD')+' · ใช้ภายในบริษัท';
   }
   function dailyOverviewHTML(m){
-    return `<section class="ss-daily-overview" aria-label="ภาพรวมรายวัน 4 กล่อง"><header class="ss-overview-header"><div><span>AAF · DAILY OVERVIEW</span><h3>ภาพรวมสต๊อกและยอดขาย</h3><small hidden>ข้อมูลส่วนกลาง ${esc(when(m.updatedAt))} · ${number(m.rows.length)} สเปก</small></div><div class="ss-overview-actions" data-html2canvas-ignore><button type="button" data-stock-overview-action="collapse">ย่อทั้ง 4 กล่อง</button><button type="button" data-stock-overview-action="expand">ดูรายละเอียดทั้งหมด</button><button type="button" class="ss-overview-download" ${exporting?'disabled':''}>ดาวน์โหลดภาพ 4 กล่อง</button></div></header><p class="ss-overview-source" hidden>${esc(overviewSourceText(m))}</p><div class="ss-kpis">${kpiHTML(m.salesSummary,m)}</div><p class="ss-overview-footer">สต๊อกและ Free ใช้ราคาสต๊อก · กลุ่มขาย/เจรจาใช้หลักฐานเงินหน้า 09 · ห้ามบวกทั้ง 4 กล่องเข้าด้วยกันเพราะมีส่วนซ้อนกัน</p></section>`;
+    return `<section class="ss-daily-overview" aria-label="ภาพรวมรายวัน 4 กล่อง"><header class="ss-overview-header"><div class="ss-overview-actions" data-html2canvas-ignore><button type="button" data-stock-overview-action="collapse">ย่อทั้ง 4 กล่อง</button><button type="button" data-stock-overview-action="expand">ดูรายละเอียดทั้งหมด</button><button type="button" class="ss-overview-download" ${exporting?'disabled':''}>ดาวน์โหลดภาพ 4 กล่อง</button></div></header><p class="ss-overview-source" hidden>${esc(overviewSourceText(m))}</p><div class="ss-kpis">${kpiHTML(m.salesSummary,m)}</div><p class="ss-overview-footer">สต๊อกและ Free ใช้ราคาสต๊อก · กลุ่มขาย/เจรจาใช้หลักฐานเงินหน้า 09 · ห้ามบวกทั้ง 4 กล่องเข้าด้วยกันเพราะมีส่วนซ้อนกัน</p></section>`;
   }
   function html(m,thicknessOpen=expandedThickness,productionOpen=expandedThicknessProduction,productionContext={}){
     const t=m.total,overrides=m.rows.filter(r=>r.physicalAt||r.freeAt).length,followed=m.rows.filter(r=>String(r.followup).trim()).length;
@@ -1424,7 +1441,7 @@
       status(`${which==='overview'?'ดาวน์โหลดภาพรวม 4 กล่องแล้ว':`ดาวน์โหลดภาพครบ ${captured.rows.length} สเปกแล้ว`} · ข้อมูลบันทึก ${when(captured.updatedAt)}${latest!==captured?' · มีข้อมูลใหม่บนหน้าจอหลังเริ่มสร้างภาพ':''}`);
     }catch(e){status('ยังไม่ได้ดาวน์โหลดภาพ: '+e.message);}finally{box?.remove();exporting=false;root.querySelectorAll('.ss-download,.cash-download,.ss-overview-download').forEach(b=>b.disabled=!latest);}
   }
-  window.AAFStockSummary={update,showError,setSalesSummary,setOrderReview,setCurrentMonthSold,invalidateCurrentMonthSold,setExchangeRate,setSavedStockCatalog,syncPriceDrafts};
+  window.AAFStockSummary={update,showError,setSalesSummary,setOrderReview,setCurrentMonthSold,invalidateCurrentMonthSold,setLiveSalesCards,setExchangeRate,setSavedStockCatalog,syncPriceDrafts};
   // Pure read-only builders exposed for regression tests and isolated previews.
   window.AAFStockSummary.buildModel=model;window.AAFStockSummary.renderHTML=html;window.AAFStockSummary.renderKpis=kpiHTML;
   window.AAFStockSummary.buildThicknessProduction=thicknessProduction;
@@ -1439,4 +1456,5 @@
   window.AAFStockSummary.renderCardOverview=renderCardOverview;
   window.AAFStockSummary.renderDailyOverview=dailyOverviewHTML;
 })();
+
 

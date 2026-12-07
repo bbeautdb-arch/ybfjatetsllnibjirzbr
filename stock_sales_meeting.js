@@ -36,7 +36,7 @@
     const doc=env.document;
     let host=null,status=null,retry=null,expand=null,frame=null,style=null;
     let started=false,active=true,stopped=false,sequence=0,request=null,poll=null;
-    let mountedAuth=null,identityLocked=false,unifiedReady=false;
+    let mountedAuth=null,identityLocked=false,unifiedReady=false,frameDoc=null,liveCardBridgeActive=false;
     const profile=()=>{try{return JSON.parse(env.sessionStorage.getItem('aaf_user')||'null');}catch{return null;}};
     const access=()=>{
       const a=env.AAFStockAccess,u=profile();
@@ -57,6 +57,26 @@
     function productionReady(event){
       if(event.target!==frame||event.detail?.version!=='v1'||typeof event.detail.ready!=='boolean')return;
       unifiedReady=event.detail.ready;syncProductionVisibility();
+    }
+    function clearLiveCards(reason){
+      if(liveCardBridgeActive)env.AAFStockSummary?.setLiveSalesCards?.({schemaVersion:'aaf-sales-current-stock-cards-v1',available:false,complete:false,reason});
+    }
+    function syncLiveCards(){
+      if(!liveCardBridgeActive)return;
+      if(stopped||!active||doc.hidden||identityLocked||!frame||frame.hidden||!host||host.hidden||mountedAuth===null||access()!==mountedAuth){
+        clearLiveCards('พักการอ่านข้อมูลขาย · รอยืนยันเซสชันเดิม ไม่แสดงยอดเก่าหรือเดือนอื่นแทน');return;
+      }
+      try{
+        // Explicit same-origin read-only API from our own verified frame. No
+        // document text scraping, credentials, postMessage or source writes.
+        const view=frame.contentWindow,childDoc=view?.document;
+        if(!childDoc||view.location.origin!==env.location.origin)throw Error('frame origin');
+        if(frameDoc!==childDoc){frameDoc?.removeEventListener('aaf-sales-stock-cards-changed',syncLiveCards);frameDoc=childDoc;frameDoc.addEventListener('aaf-sales-stock-cards-changed',syncLiveCards);}
+        const getter=view.AAFSalesDashboard?.getStockCardProjection;
+        if(typeof getter!=='function'){clearLiveCards('กำลังรอชุดยอดขายสดจากหน้าประชุม · ไม่ใช้ยอดเก่าแทน');return;}
+        const projection=getter();
+        env.AAFStockSummary?.setLiveSalesCards?.(projection);
+      }catch{clearLiveCards('ยังอ่านชุดยอดขายสดจากหน้าประชุมไม่ได้ · สต๊อกและร่างเดิมไม่เปลี่ยน');}
     }
     function seedProductionEstimates(target){
       const settings={};
@@ -94,6 +114,7 @@
       if(frame)frame.hidden=true;
       if(host){host.hidden=hideHost;status.textContent=message;retry.hidden=hideHost;expand.disabled=true;}
       syncProductionVisibility();
+      clearLiveCards(message);
     }
     function cancelRequest(){sequence++;if(request){request.abort();request=null;}}
     function stopPoll(){if(poll!==null){env.clearInterval(poll);poll=null;}}
@@ -102,7 +123,7 @@
       if(stopped||!active||doc.hidden)return;
       const auth=access();
       if(!auth){cancelRequest();if(mountedAuth!==null)identityLocked=true;conceal('บัญชีหรือสิทธิ์เปลี่ยน · เก็บหน้าร่างเดิมไว้ แต่ไม่แสดงข้อมูล',{hideHost:true});return;}
-      build();host.hidden=false;
+      build();host.hidden=false;liveCardBridgeActive=true;
       if(mountedAuth!==null&&auth!==mountedAuth)identityLocked=true;
       if(identityLocked&&!reconnect){cancelRequest();conceal('เซสชันเปลี่ยน · เข้าสู่ระบบ AAF แล้วกดตรวจสิทธิ์อีกครั้ง ร่างเดิมยังอยู่');return;}
       if(request)return;
@@ -121,6 +142,7 @@
           frame=element('iframe');frame.title='ประชุมติดตามยอดการขาย';frame.referrerPolicy='no-referrer';frame.src=PAGE;frame.loading='eager';
           seedProductionEstimates(frame);
           frame.addEventListener('aaf-unified-production-ready',productionReady);
+          frame.addEventListener('load',syncLiveCards);
           host.append(frame);
         }
         // Only an explicit retry may rebind an existing draft frame after an
@@ -128,6 +150,7 @@
         mountedAuth=auth;identityLocked=false;
         frame.hidden=false;retry.hidden=true;expand.disabled=false;status.textContent='';
         syncProductionVisibility();
+        syncLiveCards();
       }catch{
         if(!stopped&&active&&generation===sequence)conceal('ตรวจสิทธิ์ไม่ได้ชั่วคราว · เก็บร่างไว้ กดตรวจสิทธิ์อีกครั้งได้');
       }finally{
@@ -136,15 +159,16 @@
     }
     const pagehide=()=>{active=false;cancelRequest();stopPoll();conceal('พักหน้าประชุมขาย · รอตรวจสิทธิ์เมื่อกลับมา');};
     const pageshow=()=>{if(stopped)return;active=true;startPoll();verify();};
-    const visibility=()=>{if(!doc.hidden)verify();};
+    const visibility=()=>{if(!doc.hidden)verify();else clearLiveCards('พักหน้าต่าง · จะตรวจยอดขายสดอีกครั้งเมื่อกลับมา');};
     const online=()=>verify();
     const offline=()=>{cancelRequest();conceal('เครือข่ายไม่พร้อม · เก็บร่างไว้ รอตรวจสิทธิ์อีกครั้ง');};
     return Object.freeze({
       start(){if(started||stopped)return;started=true;env.addEventListener('pagehide',pagehide);env.addEventListener('pageshow',pageshow);env.addEventListener('online',online);env.addEventListener('offline',offline);doc.addEventListener('visibilitychange',visibility);startPoll();verify();},
       refresh:verify,
-      destroy(){if(stopped)return;stopped=true;cancelRequest();stopPoll();syncProductionVisibility();frame?.removeEventListener('aaf-unified-production-ready',productionReady);env.removeEventListener('pagehide',pagehide);env.removeEventListener('pageshow',pageshow);env.removeEventListener('online',online);env.removeEventListener('offline',offline);doc.removeEventListener('visibilitychange',visibility);host?.remove();style?.remove();},
+      destroy(){if(stopped)return;stopped=true;cancelRequest();stopPoll();syncProductionVisibility();clearLiveCards('หยุดอ่านหน้าประชุมขาย · สต๊อกเดิมไม่เปลี่ยน');frameDoc?.removeEventListener('aaf-sales-stock-cards-changed',syncLiveCards);frame?.removeEventListener('load',syncLiveCards);frame?.removeEventListener('aaf-unified-production-ready',productionReady);env.removeEventListener('pagehide',pagehide);env.removeEventListener('pageshow',pageshow);env.removeEventListener('online',online);env.removeEventListener('offline',offline);doc.removeEventListener('visibilitychange',visibility);host?.remove();style?.remove();},
     });
   }
   return {createStockSalesMeeting};
 });
+
 

@@ -2,10 +2,13 @@
    Read-only: no storage, tokens or network. */
 (function (root, factory) {
   'use strict';
-  const api = factory(() => typeof module === 'object' && module.exports && typeof require === 'function' ? require('./stock_current_sales_groups.js') : root?.AAFCurrentSalesGroups);
+  const api = factory(
+    () => typeof module === 'object' && module.exports && typeof require === 'function' ? require('./stock_current_sales_groups.js') : root?.AAFCurrentSalesGroups,
+    () => typeof module === 'object' && module.exports && typeof require === 'function' ? require('./stock_live_sales_cards.js') : root?.AAFStockLiveSalesCards
+  );
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AAFOrderHeader = api;
-})(typeof window === 'undefined' ? null : window, function (getCurrentSalesGroups) {
+})(typeof window === 'undefined' ? null : window, function (getCurrentSalesGroups,getLiveSalesCards) {
   'use strict';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const n = value => Number(value).toLocaleString('th-TH', {maximumFractionDigits: 2});
@@ -571,7 +574,7 @@
     return `<div class="ss-overview-value ss-sales-money-summary" data-sales-money="${esc(id)}"><span>${id==='confirmed'?'เงินของกลุ่มนี้ · ตามหลักฐานหน้า 09':'สถานะเงินตามต้นทาง · โอกาสขายไม่ใช่ลูกหนี้'}</span>${line('รับแล้ว',amount('received'))}${line('เหลือรับ / รอรับ',amount('pending'))}${countText?'<small>'+esc(countText)+'</small>':''}${monthDetails}${missing?'<small class="ss-overview-warning">'+esc(missing)+' · รวมเฉพาะส่วนที่ทราบ</small>':receipt.status!=='verified'?'<small class="ss-overview-warning">ยังตรวจยอดเงินไม่ครบ · ไม่ใช้ศูนย์แทนส่วนที่ขาด</small>':''}${counts.lcAwaiting>0?'<small>ได้ LC ไม่ใช่รับเงินสด · ยังรอหลักฐานรับจริง</small>':''}${errors.map(message=>'<small class="ss-overview-warning" role="status">'+esc(message)+'</small>').join('')}</div>`;
   }
 
-  function render(model, expanded = new Set(), warehouse, pendingMessage = 'รอโหลดรายงานเดือนที่ตรวจครบ', currentMonthSold, currentAllocation, currentSalesGroups) {
+  function render(model, expanded = new Set(), warehouse, pendingMessage = 'รอโหลดรายงานเดือนที่ตรวจครบ', currentMonthSold, currentAllocation, currentSalesGroups, liveSalesCards) {
     if(model?.month!==currentBangkokMonth()||model?.sourceChecksum&&model.sourceChecksum!==currentMonthSold?.source?.checksum)model=null;
     const fx = model?.fx?.rate;
     const sold = currentMonthSoldView(currentMonthSold);
@@ -609,6 +612,11 @@
         basis:verified?'รวมทุกเดือนในแผนที่บันทึกและทุกความหนา · กลุ่มจัดสรรคลังไม่ใช่กลุ่มสรุปขาย 1/2 · หักเฉพาะของจริงที่จัดสรรครั้งเดียว ไม่หักยอดขาดผลิตหรือโหลดแล้วซ้ำ · คงค่าปรับ Free ที่บันทึก':'รวมทุกเดือนในแผนที่บันทึกและทุกความหนา · คง Free ที่บันทึก ไม่ใช้ยอดขายหรือจองเก่าคำนวณแทน'}
     ];
     return cards.map(card => {
+      // The authenticated embedded Page09 projection owns only these two
+      // presentation cards. Physical, Free and legacy allocation proof remain
+      // byte-for-byte on their original code path; never forge a saved DTO.
+      if(liveSalesCards!==undefined&&['sold','reserved'].includes(card.id)&&typeof getLiveSalesCards()?.renderCard==='function')
+        return getLiveSalesCards().renderCard(card.id,liveSalesCards,expanded,warehouse);
       const salesAttrs=card.salesGroup?` data-sales-group="${esc(card.salesGroup)}" data-current-sales-group="${esc(card.salesGroup)}"${card.salesSource?` data-source-checksum="${esc(card.salesSource.checksum)}" data-source-captured-at="${esc(card.salesSource.capturedAt)}"`:''}`:'';
       if(card.pending || !card.data)return `<div class="ss-kpi ss-kpi-${card.id}" data-stock-card="${card.id}"${salesAttrs}${card.month?` data-order-header-month="${esc(card.month)}"`:''}><h3>${esc(card.label)}</h3><p role="status">${esc(card.pending ? card.pendingMessage || pendingMessage : 'รอยืนยันสต๊อกส่วนกลางล่าสุด')}</p><small>ยังไม่แสดงชุดเก่าหรือเดือนอื่นแทน</small></div>`;
       const open = expanded.has(card.id), native = card.data.money ? `<small>${card.id==='reserved'?'ราคาขายจริงตามใบขาย (ไม่ใช่ราคาประเมินสต๊อก): ':''}${esc(nativeText(card.data.money.sale))}${card.data.money.complete?'':' · เฉพาะส่วนที่มีราคา; รอราคา '+n(card.data.money.missingPriceLineCount)+' บรรทัด'}</small>` : '';
@@ -629,3 +637,4 @@
   }
   return {build, render, sourceText, summarizeMoney, warehouseProjection,physicalComposition,freeCompositionView,categoryFreeSummary,currentBangkokMonth,currentMonthSoldView,currentAllocationView,salesOnlyReviewValid};
 });
+

@@ -108,12 +108,12 @@
     style.setAttribute('data-stock-hero-style', '');
     style.textContent = `
       #stock-summary .ss-hero[data-stock-hero-unified]{flex-wrap:wrap}
-      #stock-summary .stock-hero-toolbar{flex:1 0 100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 18px;padding-top:16px;border-top:1px solid #b4cbbd;color:#29463a;font-size:.875rem}
-      #stock-summary .stock-hero-account,#stock-summary .stock-hero-actions{grid-column:1/-1;min-width:0}
+      #stock-summary .stock-hero-toolbar{flex:1 0 100%;min-width:0;display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,1.25fr);gap:6px 14px;padding-top:11px;border-top:1px solid #b4cbbd;color:#29463a;font-size:.875rem}
+      #stock-summary .stock-hero-account,#stock-summary .stock-hero-actions{min-width:0;align-self:start}
       #stock-summary .stock-hero-account:empty,#stock-summary .stock-hero-management:empty,#stock-summary .stock-hero-updated:empty{display:none}
-      #stock-summary .stock-hero-actions{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+      #stock-summary .stock-hero-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px 8px;flex-wrap:wrap}
       #stock-summary .stock-hero-toolbar #stock-owner-tools,#stock-summary .stock-hero-toolbar #stock-sales-tools{margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;gap:8px 12px;color:inherit;font-size:.875rem}
-      #stock-summary .stock-hero-toolbar #stock-owner-state,#stock-summary .stock-hero-toolbar #stock-sales-state{flex:1 1 230px;font-size:.875rem;min-width:0}
+      #stock-summary .stock-hero-toolbar #stock-owner-state,#stock-summary .stock-hero-toolbar #stock-sales-state{flex:1 1 170px;font-size:.875rem;min-width:0}
       #stock-summary .stock-hero-toolbar #stock-owner-message:empty,#stock-summary .stock-hero-toolbar #stock-sales-message:empty,#stock-summary .stock-hero-toolbar #stock-excel-status:empty{display:none}
       #stock-summary .stock-hero-toolbar #stock-owner-message,#stock-summary .stock-hero-toolbar #stock-sales-message{font-size:.8125rem}
       #stock-summary .stock-hero-toolbar #stock-owner-plan-tools{width:auto;flex:0 1 auto;order:3}
@@ -121,7 +121,7 @@
       #stock-summary .stock-hero-toolbar #stock-owner-plan-tools>summary{font-size:.875rem;padding:5px 0}
       #stock-summary .stock-hero-toolbar #stock-report-downloads{width:auto;max-width:100%;margin:0;gap:8px;justify-content:flex-start;flex:0 1 auto}
       #stock-summary .stock-hero-toolbar #stock-excel-status{flex-basis:100%;order:3;text-align:left;font-size:.8125rem;max-width:42rem}
-      #stock-summary .stock-hero-toolbar :is(#stock-report-downloads button,#stock-report-downloads a,.ss-overview-actions button){font-family:inherit;font-size:.875rem;line-height:1.4;padding:8px 12px;border-radius:8px;white-space:normal}
+      #stock-summary .stock-hero-toolbar :is(#stock-report-downloads button,#stock-report-downloads a,.ss-overview-actions button){font-family:inherit;font-size:.875rem;line-height:1.4;padding:6px 9px;border-radius:7px;white-space:normal}
       #stock-summary .stock-hero-toolbar .ss-overview-actions{gap:8px}
       #stock-summary .stock-hero-toolbar #stock-sales-link-manager{max-width:none!important;width:auto!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;font-size:.875rem!important;color:inherit!important}
       #stock-summary .stock-hero-toolbar #stock-sales-link-manager>summary{cursor:pointer;padding:5px 0;font-size:.875rem}
@@ -131,7 +131,12 @@
       #stock-summary .stock-hero-updated{text-align:right;align-self:start}
       #stock-summary .stock-hero-management:has(> #stock-sales-link-manager[open]){grid-column:1/-1}
       #stock-summary .stock-hero-toolbar [hidden]{display:none!important}
-      @media(max-width:800px){#stock-summary .stock-hero-toolbar{grid-template-columns:minmax(0,1fr)}#stock-summary .stock-hero-updated{text-align:left}#stock-summary .stock-hero-toolbar #stock-report-downloads{width:100%}}
+      #stock-summary .ss-overview-header:empty{display:none}
+      #stock-summary .ss-live-sales-items{display:grid;gap:7px;margin-top:7px}
+      #stock-summary .ss-live-sales-item{display:grid;gap:3px;padding:8px;border:1px solid #d4e2da;border-radius:6px;background:#ffffffb3;font-size:.875rem;overflow-wrap:anywhere}
+      #stock-summary [data-live-sales-detail]>summary{cursor:pointer;padding:5px 0;font-size:.875rem;font-weight:600}
+      #stock-summary [data-live-sales-detail] [data-live-sales-detail]{margin-left:9px}
+      @media(max-width:1050px){#stock-summary .stock-hero-toolbar{grid-template-columns:minmax(0,1fr)}#stock-summary .stock-hero-actions{justify-content:flex-start}#stock-summary .stock-hero-updated{text-align:left}}
       @media print{[data-stock-hero-toolbar],[data-stock-hero-parking]{display:none!important}}
     `;
     doc.head.append(style);
@@ -139,3 +144,4 @@
   }
   return {start, retain, restore, fallback};
 });
+
