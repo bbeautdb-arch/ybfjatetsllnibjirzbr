@@ -8,16 +8,16 @@
   }
   body[data-aaf-premium] #stock-summary:not(.ss-export):not(.ss-overview-export) .ss-daily-overview .ss-kpi[data-stock-card] {
     --card-ink: #183a45;
-    --card-muted: #425c65;
-    --card-accent: #375d74;
+    --card-muted: #283b40;
+    --card-accent: #223e49;
     --card-glass: 225, 237, 248;
     --card-line: rgba(53, 85, 102, .17);
     color: var(--card-ink);
-    background: linear-gradient(145deg, rgba(255,255,255,.94), rgba(var(--card-glass),.82) 58%, rgba(255,255,255,.78));
-    border: 1px solid rgba(255,255,255,.95);
+    background: linear-gradient(140deg, rgba(255,255,255,.76), rgba(var(--card-glass),.64) 42%, rgba(255,255,255,.6) 72%, rgba(255,255,255,.74));
+    border: 1px solid rgba(255,255,255,.8);
     border-top: 1px solid #fff;
     border-radius: 30px;
-    box-shadow: 0 18px 46px -20px rgba(13,39,54,.4), 0 3px 10px rgba(24,53,64,.09), inset 0 1px 0 #fff, inset 0 -1px 0 rgba(255,255,255,.65);
+    box-shadow: 0 20px 48px -24px rgba(13,39,54,.46), 0 3px 10px rgba(24,53,64,.1), inset 0 2px 0 rgba(255,255,255,.96), inset 1px 0 0 rgba(255,255,255,.7), inset -1px -1px 0 rgba(255,255,255,.55), 0 0 0 1px rgba(25,53,76,.12);
     padding: clamp(22px, 2.2vw, 32px);
     gap: 20px;
     min-width: 0;
@@ -28,24 +28,24 @@
     container-type: inline-size;
     container-name: stock-card;
   }
-  body[data-aaf-premium] #stock-summary .ss-daily-overview .ss-kpi[data-stock-card="sold"] {
+  body[data-aaf-premium] #stock-summary:not(.ss-export):not(.ss-overview-export) .ss-daily-overview .ss-kpi[data-stock-card="sold"] {
     --card-ink: #153f41;
-    --card-muted: #405d60;
-    --card-accent: #17696c;
+    --card-muted: #283b40;
+    --card-accent: #153c3e;
     --card-glass: 219, 242, 243;
     --card-line: rgba(23,105,108,.18);
   }
-  body[data-aaf-premium] #stock-summary .ss-daily-overview .ss-kpi[data-stock-card="reserved"] {
-    --card-ink: #584321;
-    --card-muted: #6a583a;
-    --card-accent: #8b5e23;
+  body[data-aaf-premium] #stock-summary:not(.ss-export):not(.ss-overview-export) .ss-daily-overview .ss-kpi[data-stock-card="reserved"] {
+    --card-ink: #493316;
+    --card-muted: #283b40;
+    --card-accent: #493316;
     --card-glass: 247, 235, 213;
     --card-line: rgba(139,94,35,.2);
   }
-  body[data-aaf-premium] #stock-summary .ss-daily-overview .ss-kpi[data-stock-card="free"] {
+  body[data-aaf-premium] #stock-summary:not(.ss-export):not(.ss-overview-export) .ss-daily-overview .ss-kpi[data-stock-card="free"] {
     --card-ink: #193e31;
-    --card-muted: #476253;
-    --card-accent: #236a4a;
+    --card-muted: #283b40;
+    --card-accent: #153d2a;
     --card-glass: 221, 241, 229;
     --card-line: rgba(35,106,74,.18);
   }
@@ -123,7 +123,7 @@
   body[data-aaf-premium] #stock-summary .ss-daily-overview .ss-overview-value {
     border: 1px solid var(--card-line);
     border-radius: 18px;
-    background: rgba(255,255,255,.56);
+    background: rgba(255,255,255,.38);
     padding: 16px;
     gap: 9px;
     min-width: 0;
@@ -152,7 +152,7 @@
     gap: 18px;
     border-radius: 18px;
     border-color: var(--card-line);
-    background: rgba(255,255,255,.55);
+    background: rgba(255,255,255,.32);
   }
   body[data-aaf-premium] #stock-summary .ss-daily-overview .ss-physical-group-heading {
     font-size: .875rem;
@@ -165,7 +165,7 @@
     border-color: var(--card-line);
   }
   body[data-aaf-premium] #stock-summary .ss-daily-overview .ss-category-free-summary {
-    background: rgba(228,243,233,.78);
+    background: rgba(228,243,233,.48);
     border: 1px solid rgba(53,112,81,.16);
     gap: 8px 16px;
     padding: 12px;
@@ -219,16 +219,21 @@
   body[data-aaf-premium] #stock-summary .ss-daily-overview button.ss-card-toggle {
     padding: 11px 18px;
     min-height: 44px;
-    border: 1px solid var(--card-line);
+    border: 1px solid transparent;
     border-radius: 999px;
-    color: var(--card-accent);
-    background: rgba(255,255,255,.74);
-    box-shadow: inset 0 1px 0 #fff, 0 3px 7px rgba(24,53,64,.05);
+    color: #f4f9ff;
+    background: linear-gradient(180deg, #304052 0%, #152131 48%, #0b1522 52%, #172638 100%) padding-box, linear-gradient(135deg, #9cd5ff, #477cb1 22%, #25384e 48%, #91b5cb 76%, #406892) border-box;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(125,179,222,.25), 0 2px 4px rgba(3,19,35,.2), 0 0 0 1px rgba(24,48,79,.15);
     font-size: .875rem;
     font-weight: 500;
     line-height: 1.5;
     white-space: normal;
+    cursor: pointer;
+    transition: box-shadow 150ms ease, filter 150ms ease;
   }
+  body[data-aaf-premium] #stock-summary .ss-daily-overview button.ss-card-toggle:not(:disabled):hover { filter: brightness(1.14); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 3px 10px rgba(23,55,93,.25), 0 0 0 2px rgba(101,166,224,.25); }
+  body[data-aaf-premium] #stock-summary .ss-daily-overview button.ss-card-toggle:not(:disabled):active { filter: brightness(.95); box-shadow: inset 0 2px 5px rgba(0,0,0,.4), 0 0 0 1px rgba(101,166,224,.4); }
+  body[data-aaf-premium] #stock-summary .ss-daily-overview button.ss-card-toggle:disabled { opacity: .55; cursor: not-allowed; }
   body[data-aaf-premium] #stock-summary .ss-daily-overview :is(button,summary,a,input,textarea,select):focus-visible {
     outline: 3px solid #157c88;
     outline-offset: 3px;
@@ -259,8 +264,8 @@
 
   @supports ((backdrop-filter: blur(22px)) or (-webkit-backdrop-filter: blur(22px))) {
     body[data-aaf-premium] #stock-summary:not(.ss-export):not(.ss-overview-export) .ss-daily-overview .ss-kpi[data-stock-card] {
-      -webkit-backdrop-filter: blur(22px) saturate(1.24);
-      backdrop-filter: blur(22px) saturate(1.24);
+      -webkit-backdrop-filter: blur(18px) saturate(1.35);
+      backdrop-filter: blur(18px) saturate(1.35);
     }
   }
   @supports not ((backdrop-filter: blur(22px)) or (-webkit-backdrop-filter: blur(22px))) {
@@ -286,6 +291,7 @@
     body[data-aaf-premium] #stock-summary:not(.ss-export):not(.ss-overview-export) .ss-daily-overview .ss-kpi[data-stock-card] { background: #f3f7f9; -webkit-backdrop-filter: none; backdrop-filter: none; }
   }
   @media (prefers-reduced-motion: reduce) {
+    body[data-aaf-premium] #stock-summary .ss-daily-overview button.ss-card-toggle { transition: none; animation: none; }
     body[data-aaf-premium] #stock-summary .ss-daily-overview :is(button,summary,summary::before) { transition: none; animation: none; }
   }
   @media (forced-colors: active) {
