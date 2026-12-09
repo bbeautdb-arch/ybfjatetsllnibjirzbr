@@ -7,7 +7,7 @@ vm.runInNewContext(fs.readFileSync(new URL('../stock_aging_projection.js',import
 vm.runInNewContext(source,context);
 const {buildModel,renderHTML}=context.window.AAFStockSummary;
 const calculate=(r)=>{const p=r.priceObj;const value=p.price*(p.currency==='USD'?34:1);return{price:p.price,curr:p.currency,eq:r.qty*Number(r.w)*Number(r.l)/2976800*Number(r.t)/2.5,value:r.qty*value,freeValue:r.freeQty*value};};
-const row={key:'1220|2440|2.5|AAA',sku:'AAA12202440025',desc:'Test <img src=x onerror=alert(1)>',size:'Normal',w:'1220',l:'2440',t:'2.5',grade:'AAA',qty:80,baseQty:100,committedQty:20,freeQty:75,d90:90,d180:10,d270:0,d360:0,dOver:0,priceObj:{price:2.352,currency:'USD'},followup:'line 1\nline 2 <script>alert(1)</script>',note:'='.repeat(4000),followupAt:'2026-09-08T08:00:00Z',followupBy:'test <b>',physicalOverride:{at:'2026-09-08T07:00:00Z'},freeOverride:{at:'2026-09-08T08:00:00Z'}};
+const row={unit:'sheet',key:'1220|2440|2.5|AAA',sku:'AAA12202440025',desc:'Test <img src=x onerror=alert(1)>',size:'Normal',w:'1220',l:'2440',t:'2.5',grade:'AAA',qty:80,baseQty:100,committedQty:20,freeQty:75,d90:90,d180:10,d270:0,d360:0,dOver:0,priceObj:{price:2.352,currency:'USD'},followup:'line 1\nline 2 <script>alert(1)</script>',note:'='.repeat(4000),followupAt:'2026-09-08T08:00:00Z',followupBy:'test <b>',physicalOverride:{at:'2026-09-08T07:00:00Z'},freeOverride:{at:'2026-09-08T08:00:00Z'}};
 const data={report:{reportDate:'2026-09-08',sourceRowCount:2},rows:[row,{...row,key:'915|1830|1.60|B',sku:'B09151830016',w:'0915',l:'1830',t:'1.60',grade:'B',qty:0,baseQty:0,freeQty:0,committedQty:0,d90:0,d180:0,priceObj:{price:55,currency:'THB'}}],exchangeRate:34,revision:123,updatedAt:'2026-09-08T08:00:00Z',actor:{token:'not-for-report'},permissions:{adjust:true}};
 const before=JSON.stringify(data),m=buildModel(data,calculate),html=renderHTML(m);
 assert.equal(JSON.stringify(data),before,'no source mutations');
@@ -67,7 +67,7 @@ assert(!layoutHTML.includes('class="ss-values"'),'standalone value row is remove
 assert.equal(JSON.stringify(layoutSource),layoutSourceBefore,'layout model does not mutate source data');
 assert.equal(JSON.stringify(layoutModel),layoutModelBefore,'rendering the KPI layout does not mutate computed totals');
 const absentSold=kpiCards(html).cards.sold;
-assert.equal(m.sold,null);assert(absentSold.includes('<strong>—</strong>'));assert.equal((absentSold.match(/<dd>— <small>แผ่น<\/small><\/dd>/g)||[]).length,2);assert(absentSold.includes('<b>—</b>'));assert(!absentSold.includes('฿ 0'),'missing Sold evidence is unknown, not zero');
+assert.equal(m.sold,null);assert(absentSold.includes('<strong>—</strong>'));assert(!/<dd>\s*[\d,]+(?:\.\d+)? <small>แผ่น<\/small><\/dd>/.test(absentSold),'unknown sold evidence must never emit a numeric sheet equivalent');assert(absentSold.includes('<b>—</b>'));assert(!absentSold.includes('฿ 0'),'missing Sold evidence is unknown, not zero');
 const invalidSold=[{...soldSummary,status:'pending'},{...soldSummary,month:'2026-08'},{...soldSummary,capturedAt:'not-a-date'},{...soldSummary,totals:{...soldSummary.totals,strip:null}},{...soldSummary,totals:{...soldSummary.totals,sheet:{...soldSummary.totals.sheet,qty:-1}}}];
 for(const evidence of invalidSold){const sampleSource={...data,soldSummary:evidence},snapshot=JSON.stringify(sampleSource),sample=buildModel(sampleSource,calculate);assert.equal(sample.sold,null,'unverified/mismatched/invalid Sold evidence stays unknown');assert.equal(JSON.stringify(sampleSource),snapshot,'Sold validation does not mutate evidence');assert(kpiCards(renderHTML(sample)).cards.sold.includes('<b>—</b>'));}
 const unpricedRow={...row,key:'unpriced',priceMissing:true,priceObj:{price:0,currency:'THB'},qty:10,committedQty:7,freeQty:5};
@@ -108,15 +108,15 @@ assert(/\.ss-aging\{padding:12px;/.test(source)&&/\.ss-aging h3\{[^}]*font-size:
 assert(/\.ss-aging-grid small\{font-size:10px/.test(source)&&/\.ss-aging-grid b\{[^}]*font-size:16px/.test(source),'yellow Aging labels and numbers keep compact sizing');
 assert(/\.ss-aging-svg\{[^}]*height:190px/.test(source),'Aging chart keeps the compact 190px height');
 assert(/\.ss-aging-insights h4\{font-size:10px/.test(source)&&/\.ss-aging-insights span\{[^}]*font-size:9px/.test(source)&&/\.ss-aging-insights b\{[^}]*font-size:10px/.test(source),'Aging insight text keeps compact 10/9px sizing');
-const summaryGroups=[...agingHTML.matchAll(/<section class="ss-group">[\s\S]*?<\/section>/g)].map(match=>match[0]);
+const summaryGroups=[...agingHTML.matchAll(/<section class="ss-group"[^>]*>[\s\S]*?<\/section>/g)].map(match=>match[0]);
 assert.equal(summaryGroups.length,2,'grade and thickness summaries both render');
-assert(!summaryGroups[1].includes('data-thickness-parent="5"')&&!summaryGroups[1].includes('data-thickness-parent="1.6"'),'Physical-zero thickness rows are omitted from this summary only');
+assert(summaryGroups[1].includes('data-thickness-parent="5"')&&summaryGroups[1].includes('data-thickness-parent="1.6"'),'full warehouse table retains zero-Physical thicknesses and their raw Aging');
 assert(summaryGroups[1].includes('data-thickness-parent="5.5"'),'nonzero fractional thickness remains unchanged');
 assert(agingHTML.includes('ความหนา 5 mm')&&agingHTML.includes('ดู Aging ต้นฉบับจากเมล'),'zero display filtering preserves detail and original Aging evidence');
 assert(summaryGroups[0].includes('<th scope="row">AAA</th>'),'grade labels are not formatted as thickness');
 for(const thick of [2,3]){
   const wholeSource={...data,rows:[{...row,t:String(thick)}]},wholeBefore=JSON.stringify(wholeSource),wholeModel=buildModel(wholeSource,calculate);
-  const wholeHTML=renderHTML(wholeModel),wholeTable=[...wholeHTML.matchAll(/<section class="ss-group">[\s\S]*?<\/section>/g)][1][0];
+  const wholeHTML=renderHTML(wholeModel),wholeTable=[...wholeHTML.matchAll(/<section class="ss-group"[^>]*>[\s\S]*?<\/section>/g)][1][0];
   assert(wholeTable.includes('data-thickness-toggle="'+thick+'"')&&wholeTable.includes('<span>'+thick+'.0</span></button>'),'whole thickness follows owner examples 2.0 and 3.0');
   assert.equal(wholeModel.thickness[0][0],String(thick),'display formatting preserves matching keys');
   assert.equal(JSON.stringify(wholeSource),wholeBefore,'display formatting preserves data and calculations');

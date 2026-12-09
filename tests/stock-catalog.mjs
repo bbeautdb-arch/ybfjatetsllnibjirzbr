@@ -37,7 +37,7 @@ assert(!/fetch\(|localStorage|\.splice\(|\.sort\(/.test(read('stock_filters.js')
 
 const reportContext={window:{},document:{getElementById:()=>null,createElement:()=>({}),head:{append(){}}}};
 vm.runInNewContext(read('stock_summary.js'),reportContext);
-const sample={...rows[0],sku:'B0012202440016',desc:'รายการเดิม',size:'Normal',baseQty:0,rawSource:false,retained:true,d90:0,d180:0,d270:0,d360:0,dOver:0,priceObj:{price:55,currency:'THB'},followup:'ติดตามแล้ว'};
+const sample={...rows[0],unit:'sheet',sku:'B0012202440016',desc:'รายการเดิม',size:'Normal',baseQty:0,rawSource:false,retained:true,d90:0,d180:0,d270:0,d360:0,dOver:0,priceObj:{price:55,currency:'THB'},followup:'ติดตามแล้ว'};
 const data={report:{reportDate:'2026-09-10',sourceRowCount:1},rows:[sample],exchangeRate:33};
 const {buildModel,renderHTML}=reportContext.window.AAFStockSummary;
 const model=buildModel(data,()=>({price:55,curr:'THB',eq:0,value:0,freeValue:0}));
