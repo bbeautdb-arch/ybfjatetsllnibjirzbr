@@ -86,6 +86,30 @@
       }
       if(Object.keys(settings).length)target.setAttribute('data-production-estimate-settings',JSON.stringify(settings));
     }
+    // Bounded, synchronous requests from our verified same-origin meeting.
+    // Do not expose row details, tokens, settings, editors or write methods.
+    function warehouseAllowed(){
+      try{return Boolean(active&&!stopped&&!identityLocked&&!doc.hidden&&host&&!host.hidden&&frame&&!frame.hidden&&mountedAuth!==null&&access()===mountedAuth&&frame.contentWindow?.location.origin===env.location.origin);}
+      catch{return false;}
+    }
+    function warehouseRequest(event){
+      if(event.target!==frame||event.detail?.version!=='v1'||!warehouseAllowed())return;
+      const read=()=>{
+        if(!warehouseAllowed())return null;
+        const s=env.AAFStockSummary?.getSavedFreeSummary?.(),d=event.detail;
+        return s&&s.reportDate===d.reportDate&&s.revision!=null&&d.revision!=null&&String(s.revision)===String(d.revision)?s:null;
+      };
+      if(event.type==='aaf-stock-free-summary-request'){
+        if(typeof event.detail.receive==='function')event.detail.receive(read());
+        return;
+      }
+      const navigate=()=>{if(!read())return;const el=doc.getElementById('stock-summary')?.querySelector?.('[data-warehouse-thickness-table]');if(el){el.focus({preventScroll:true});el.scrollIntoView({block:'start'});}};
+      if(doc.fullscreenElement===host&&doc.exitFullscreen)Promise.resolve(doc.exitFullscreen()).then(navigate,()=>{});else navigate();
+    }
+    function warehouseChanged(){
+      if(!warehouseAllowed()||typeof env.CustomEvent!=='function')return;
+      frame.dispatchEvent(new env.CustomEvent('aaf-stock-free-summary-changed'));
+    }
     function build(){
       if(host)return;
       style=element('style');style.textContent=STYLE;doc.head.append(style);
@@ -142,6 +166,9 @@
           frame=element('iframe');frame.title='ประชุมติดตามยอดการขาย';frame.referrerPolicy='no-referrer';frame.src=PAGE;frame.loading='eager';
           seedProductionEstimates(frame);
           frame.addEventListener('aaf-unified-production-ready',productionReady);
+          frame.addEventListener('aaf-stock-free-summary-request',warehouseRequest);
+          frame.addEventListener('aaf-stock-free-table-request',warehouseRequest);
+          doc.addEventListener('aaf-warehouse-table-updated',warehouseChanged);
           frame.addEventListener('load',syncLiveCards);
           host.append(frame);
         }
@@ -165,7 +192,7 @@
     return Object.freeze({
       start(){if(started||stopped)return;started=true;env.addEventListener('pagehide',pagehide);env.addEventListener('pageshow',pageshow);env.addEventListener('online',online);env.addEventListener('offline',offline);doc.addEventListener('visibilitychange',visibility);startPoll();verify();},
       refresh:verify,
-      destroy(){if(stopped)return;stopped=true;cancelRequest();stopPoll();syncProductionVisibility();clearLiveCards('หยุดอ่านหน้าประชุมขาย · สต๊อกเดิมไม่เปลี่ยน');frameDoc?.removeEventListener('aaf-sales-stock-cards-changed',syncLiveCards);frame?.removeEventListener('load',syncLiveCards);frame?.removeEventListener('aaf-unified-production-ready',productionReady);env.removeEventListener('pagehide',pagehide);env.removeEventListener('pageshow',pageshow);env.removeEventListener('online',online);env.removeEventListener('offline',offline);doc.removeEventListener('visibilitychange',visibility);host?.remove();style?.remove();},
+      destroy(){if(stopped)return;stopped=true;cancelRequest();stopPoll();syncProductionVisibility();clearLiveCards('หยุดอ่านหน้าประชุมขาย · สต๊อกเดิมไม่เปลี่ยน');frameDoc?.removeEventListener('aaf-sales-stock-cards-changed',syncLiveCards);doc.removeEventListener('aaf-warehouse-table-updated',warehouseChanged);frame?.removeEventListener('aaf-stock-free-summary-request',warehouseRequest);frame?.removeEventListener('aaf-stock-free-table-request',warehouseRequest);frame?.removeEventListener('load',syncLiveCards);frame?.removeEventListener('aaf-unified-production-ready',productionReady);env.removeEventListener('pagehide',pagehide);env.removeEventListener('pageshow',pageshow);env.removeEventListener('online',online);env.removeEventListener('offline',offline);doc.removeEventListener('visibilitychange',visibility);host?.remove();style?.remove();},
     });
   }
   return {createStockSalesMeeting};

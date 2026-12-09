@@ -106,5 +106,18 @@ test('own-frame document reload detaches prior listener and shared Sales04 never
  const h=harness(),values=[],one=new Events(),two=new Events();h.win.location.origin='https://synthetic.example';h.win.AAFStockSummary={setLiveSalesCards:v=>values.push(v)};h.app.start();await h.answer();const frame=h.frame();let reads=0;frame.contentWindow={location:{origin:h.win.location.origin},document:one,AAFSalesDashboard:{getStockCardProjection(){reads++;return{available:true};}}};frame.fire('load');frame.contentWindow.document=two;frame.fire('load');one.fire('aaf-sales-stock-cards-changed');assert.equal(reads,2);two.fire('aaf-sales-stock-cards-changed');assert.equal(reads,3);h.app.destroy();two.fire('aaf-sales-stock-cards-changed');assert.equal(reads,3);
  const sales=harness({shared:true});sales.win.AAFStockSummary={setLiveSalesCards(){throw Error('must not activate owner bridge');}};sales.app.start();await sales.flush();assert.equal(sales.requests.length,0);sales.app.destroy();
 });
+test('warehouse drilldown requires visible own frame, verified identity and identical report/revision; no writes, reloads or navigation on mismatch',async()=>{
+ const h=harness(),snap={revision:'94',reportDate:'2031-01-08',sheet:10,strip:20,equivalent25:15,planReportDate:'2031-01-03'};
+ h.win.location.origin='https://synthetic.example';h.win.AAFStockSummary={getSavedFreeSummary:()=>snap};
+ let focuses=0,scrolls=0;h.stock.querySelector=()=>({focus(){focuses++;},scrollIntoView(){scrolls++;}});
+ h.app.start();await h.answer();const frame=h.frame();frame.contentWindow={location:{origin:h.win.location.origin},document:new Events()};const request=(revision,reportDate,version='v1')=>{let result;const detail={version,revision,reportDate,receive:s=>{result=s;}};frame.fire('aaf-stock-free-summary-request',{detail});frame.fire('aaf-stock-free-table-request',{detail});return result;};
+ assert.equal(request(94,snap.reportDate),snap);assert.equal(scrolls,1);assert.equal(focuses,1);
+ for(const [rev,date] of [[93,snap.reportDate],[undefined,snap.reportDate],[94,'2031-01-01']])assert.equal(request(rev,date),null);
+ assert.equal(request(94,snap.reportDate,'v2'),undefined);
+ h.doc.hidden=true;assert.equal(request(94,snap.reportDate),undefined);h.doc.hidden=false;
+ frame.contentWindow.location.origin='https://other.example';assert.equal(request(94,snap.reportDate),undefined);
+ frame.contentWindow.location.origin=h.win.location.origin;h.setToken('different');assert.equal(request(94,snap.reportDate),undefined);
+ assert.equal(scrolls,1);assert.equal(h.stock.draft,'untouched-owner-draft');h.app.destroy();
+});
 
 

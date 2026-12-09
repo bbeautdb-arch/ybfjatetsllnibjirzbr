@@ -88,7 +88,7 @@
           s.quantityMissing===qMissing&&s.unitMissing===uMissing&&s.equivalentMissing===eMissing;
       };
       const confirmed=value.groups?.confirmed,negotiation=value.groups?.negotiation;
-      if(!check(confirmed,['loaded','waiting','confirmed'])||!check(negotiation,['negotiation'])||negotiation.rows.some(row=>row.sourceForecast===true||row.sourceCategory==='forecast'||row.sourceRef?.collection==='forecastLines')||
+      if(!check(confirmed,['loaded','waiting','confirmed'])||!check(negotiation,['negotiation'])||negotiation.rows.some(row=>row.unclassifiedStatus||row.sourceForecast===true||row.sourceCategory==='forecast'||row.sourceRef?.collection==='forecastLines')||
         !check(confirmed.loaded,['loaded'])||!check(confirmed.pending,['waiting','confirmed'])||!check(confirmed.vessel,['waiting'])||!check(confirmed.pi,['confirmed']))
         return pending('ยอดรวมกับรายการขายในชุดเดียวกันยังตรวจไม่ตรง · ไม่ใช้ยอดเก่าแทน',now);
       if(!samePartition(confirmed,[confirmed.loaded,confirmed.pending])||!samePartition(confirmed.pending,[confirmed.vessel,confirmed.pi]))return pending('รายการและยอดโหลดแล้ว/รอโหลดไม่ตรงกับชุดขายยืนยันเดียวกัน · รอตรวจ',now);
@@ -116,6 +116,8 @@
       line('ได้ LC แล้ว · ยังไม่ใช่เงินสด',esc(native(f.lc?.received)))+
       `<details data-live-sales-detail="${esc(group.id)}-money"><summary>ดูเดือนที่รอรับ / รายการรอตรวจ</summary>`+
       line('รอรับในเดือนนี้',esc(native(schedule?.thisMonth)))+line('รอรับเดือนอื่น',esc(native(schedule?.otherMonths)))+line('ยังไม่ทราบเดือนรับ',esc(native(schedule?.unknownMonth)),(schedule?.unknownMonth?.orders||0)>0)+
+      (f.deferred?line('ในยอดรอรับ · LC + เครดิตที่นัดเดือนถัดไป',esc(native(f.deferred.combined)))+
+        line('แยกเป็น LC',esc(native(f.deferred.lc)))+line('แยกเป็นเครดิต',esc(native(f.deferred.credit))):'')+
       (issues.length?`<small class="ss-overview-warning">${n(issues.length)} ใบมีข้อมูลที่ต้องตรวจ · แสดงเฉพาะยอดที่ยืนยันได้</small><ul>${issues.map(item=>`<li>${esc(item.document||item.orderId||'ไม่ระบุใบ')} ${esc(item.customer||'')}${Array.isArray(item.issues)?`<small>${esc(item.issues.map(issue=>issue.message).join(' · '))}</small>`:''}</li>`).join('')}</ul>`:'')+'</details></div>';
   }
   function rowsHTML(group){
@@ -125,11 +127,11 @@
   }
   function renderCard(id,value,expanded=new Set(),warehouse,now=Date.now()){
     if(!['sold','reserved'].includes(id))return '';
-    const v=validate(value,warehouse,now),isSold=id==='sold',title=isSold?'ขายเดือนนี้ · ยืนยันแล้ว':'เจรจา · ยังไม่ยืนยันขาย';
+    const v=validate(value,warehouse,now),isSold=id==='sold',title=isSold?'ขายเดือนนี้ · ยืนยันแล้ว':'เจรจาจริง · ไม่รวม Forecast';
     const attrs=`data-stock-card="${id}" data-current-sales-group="${isSold?'confirmed':'negotiation'}" data-live-sales-card="v1" data-order-header-month="${esc(v.month)}"`;
     if(!v.available)return `<div class="ss-kpi ss-kpi-${id}" ${attrs}><h3>${title}</h3><p role="status">${esc(v.reason)}</p><small>ไม่ใช้ยอดเก่าหรือเดือนอื่นแทน · สต๊อกเดิมไม่เปลี่ยน</small></div>`;
     const group=v.groups[isSold?'confirmed':'negotiation'],s=group.summary,open=expanded.has(id);
-    const scope=isSold?'โหลดแล้ว + มีเรือแล้ว + เปิด PI แล้ว':'ยังไม่รวมเป็นยอดขายยืนยันหรือยอดกันสต๊อก';
+    const scope=isSold?'โหลดแล้ว + มีเรือแล้ว + เปิด PI แล้ว':'เฉพาะใบเจรจาที่ระบุสถานะได้ · ยังไม่ใช่ยอดขายยืนยันหรือยอดกันสต๊อก';
     const subsets=isSold?line('โหลดแล้วเดือนนี้',quantities(group.loaded.summary))+line('ยังไม่โหลดเดือนนี้ · มีเรือ + PI',quantities(group.pending.summary))+`<details data-live-sales-detail="confirmed-subsets"><summary>แยกมีเรือ / เปิด PI</summary>${line('มีเรือแล้ว',quantities(group.vessel.summary))}${line('เปิด PI แล้ว',quantities(group.pi.summary))}</details>`:'';
     const unknownSheet=group.rows.some(row=>row.unit==='sheet'&&!valid(row.quantity)||!['sheet','strip'].includes(row.unit)),knownSheet=group.rows.some(row=>row.unit==='sheet'&&valid(row.quantity));
     const quantityWarning=s.quantityMissing||s.unitMissing?`<small class="ss-overview-warning">ส่วนที่ทราบ · รอจำนวน ${n(s.quantityMissing)} รายการ / รอหน่วย ${n(s.unitMissing)} รายการ</small>`:'';
