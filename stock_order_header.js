@@ -13,6 +13,13 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const n = value => Number(value).toLocaleString('th-TH', {maximumFractionDigits: 2});
   const valid = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  const basisDay = value => {
+    if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+    const date=new Date(value+'T00:00:00Z');
+    return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value?value:null;
+  };
+  const basisStamp = value => typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&basisDay(value.slice(0,10))&&Number.isFinite(Date.parse(value))?value:null;
+  const basisDateLabel = value => basisDay(value)?new Date(value+'T00:00:00+07:00').toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',year:'numeric'}):'รอยืนยันวันที่';
   const zero = () => ({THB: 0, USD: 0});
   const units = () => ({sheet: 0, strip: 0});
   const physicalItemKey=(w,l,t,grade,unit)=>JSON.stringify([Math.min(Number(w),Number(l)),Math.max(Number(w),Number(l)),Number(t),String(grade??'').trim(),unit]);
@@ -277,7 +284,7 @@
     const exchange=stock.headerExchangeRate,exchangeDate=/^\d{4}-\d{2}-\d{2}$/.test(exchange?.date||'')?new Date(exchange.date+'T00:00:00Z'):null;
     const exchangeUsable=valid(exchange?.rate)&&exchange.rate>0&&exchange.rate<=1000&&exchange.basis==='BOT_USD_THB_BUYING_TRANSFER'&&
       ['current','stale','unavailable'].includes(exchange.status)&&exchangeDate&&!Number.isNaN(exchangeDate.getTime())&&exchangeDate.toISOString().slice(0,10)===exchange.date;
-    const reservationTotals={demand:units(),allocated:units(),shortage:units(),manualFreeDelta:units()};let manualFreeOverrideCount=0;
+    const reservationTotals={demand:units(),allocated:units(),shortage:units(),manualFreeDelta:units()};let manualFreeOverrideCount=0,freeReconciliationExceptionCount=0;
     let physicalKnown = 0, freeKnown = 0;
     const freeValueItems={},coverage=new Map([[physical,new Map()],[free,new Map()]]);
     for (const row of stock.rows) {
@@ -289,6 +296,7 @@
         reservationTotals.demand[row.unit]+=row.committedQty;reservationTotals.allocated[row.unit]+=Math.min(row.qty,row.committedQty);
         reservationTotals.shortage[row.unit]+=Math.max(row.committedQty-row.qty,0);
         reservationTotals.manualFreeDelta[row.unit]+=row.freeQty-Math.max(row.qty-row.committedQty,0);
+        if(Math.abs(row.freeQty-Math.max(row.qty-row.committedQty,0))>0.000001)freeReconciliationExceptionCount++;
       }else reservationTotals.demand[row.unit]=NaN;
       if(row.manualFreeOverride===true||row.freeOverride)manualFreeOverrideCount++;
       for (const [target, field, valueField] of [[physical,'qty','catalogValue'],[free,'freeQty','catalogFreeValue']]) {
@@ -337,11 +345,30 @@
     // The Free view selects positive saved Free only; the registry still keeps
     // every row, including zero quantities and individually keyed follow-ups.
     free.composition=physical.composition;
-    return {physical,free,stockReportDate:stock.reportDate,stockRevision:stock.revision,
+    return {physical,free,stockReportDate:stock.reportDate,stockRevision:stock.revision,stockChecksum:stock.snapshotChecksum??stock.report?.checksum??null,
       catalogRevision:stock.savedCatalog?.catalogRevision ?? null,stockUpdatedAt:stock.updatedAt || '',
       fx:stock.headerExchangeRate || null,source:'current-central-saved-stock',queueApplied:false,
       planChecksum:stock.reservationPlan?.checksum||stock.sellablePlan?.checksum||null,planCapturedAt:stock.reservationPlan?.capturedAt||stock.sellablePlan?.source?.capturedAt||null,
-      reservationTotals,manualFreeOverrideCount};
+      planReportDate:basisDay(stock.reservationPlan?.reportDate??stock.sellablePlan?.reportDate),
+      planAppliedAt:basisStamp(stock.reservationPlan?.appliedAt??stock.sellablePlan?.appliedAt),
+      reservationTotals,manualFreeOverrideCount,freeReconciliationExceptionCount};
+  }
+  // One saved warehouse projection feeds both the cards and the lower tables.
+  // These labels never reallocate commitments or substitute live sales for Free.
+  function warehouseBasisText(current,kind){
+    if(kind==='physical')return 'สต๊อกรายงาน '+basisDateLabel(current?.stockReportDate);
+    return 'จองค้างทุกเดือน · ฐานจอง '+basisDateLabel(current?.planReportDate);
+  }
+  function renderWarehouseBasis(current){
+    if(!current)return '<section class="ss-data-basis" data-saved-reservations-basis><strong>จองค้างทุกเดือน</strong><span role="status">รอยืนยันฐานสต๊อกและบัญชีจองที่บันทึก</span></section>';
+    const close=(a,b)=>valid(a)&&valid(b)&&Math.abs(a-b)<=Math.max(0.000001,Math.abs(b)*1e-10);
+    const totals=current.reservationTotals,known=totals&&['demand','allocated','shortage'].every(key=>['sheet','strip'].every(unit=>valid(totals[key]?.[unit])))&&
+      ['sheet','strip'].every(unit=>close(totals.demand[unit],totals.allocated[unit]+totals.shortage[unit])&&
+        Number.isFinite(totals.manualFreeDelta?.[unit])&&close(current.physical?.quantity?.[unit]+totals.manualFreeDelta[unit],totals.allocated[unit]+current.free?.quantity?.[unit]));
+    const manual=current.manualFreeOverrideCount>0||current.freeReconciliationExceptionCount>0;
+    const saved=current.planAppliedAt?'บันทึก '+new Date(current.planAppliedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ยังไม่ยืนยันเวลาบันทึกจอง';
+    const equations=known?`<small>จองค้างรวม = มีของรองรับ + ขาดผลิต${manual?' · Free ใช้ค่าที่บันทึก รวมการปรับมือ':' · Free = Physical − มีของรองรับ'} · แยกแผ่นและชิ้นไม้แถบ</small>`:'';
+    return `<section class="ss-data-basis" data-saved-reservations-basis data-stock-report-date="${esc(basisDay(current.stockReportDate)||'')}" data-reservation-report-date="${esc(current.planReportDate||'')}"><div class="ss-data-basis-heading"><strong>จองค้างทุกเดือน</strong><span>${esc(warehouseBasisText(current,'physical'))} · ฐานจอง ${esc(basisDateLabel(current.planReportDate))}</span></div><small>คงบัญชีจองที่บันทึก · แยกจากยอดขายเดือนนี้ · ยังไม่ใช่การตรวจจองล่าสุดทุกเดือน</small>${manual?'<p class="ss-data-basis-warning" role="status">มีค่า Free ปรับมือหรือต่างจากสูตรรายสเปก · คงค่าที่บันทึก ไม่ล้างส่วนต่าง</p>':''}<details class="ss-data-basis-detail"><summary>ดูฐานและตรวจยอดย่อย</summary><small>${esc(saved)}</small>${known?line('จองค้างรวม · ทุกเดือน',qtyText(totals.demand))+line('จองที่มีของรองรับ',qtyText(totals.allocated))+line('จองที่ยังขาดผลิต',qtyText(totals.shortage))+line('Physical',qtyText(current.physical.quantity))+line('Free ที่บันทึก',qtyText(current.free.quantity)):'<p role="status">ยอดย่อยของบัญชีจองยังตรวจไม่ครบ</p>'}${equations}</details></section>`;
   }
   function sourceText(model, warehouse, _expanded, _pendingMessage, currentMonthSold, currentAllocation, currentSalesGroups) {
     if(model?.month!==currentBangkokMonth()||model?.sourceChecksum&&model.sourceChecksum!==currentMonthSold?.source?.checksum)model=null;
@@ -602,7 +629,7 @@
           line('ข้อมูลหน้า 09',esc(new Date(sales.source.capturedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))),
         basis:'กลุ่ม 80%+ เดียวกับหัวข้อ 02 · เป็นโอกาสขาย ไม่ใช่ยอดหักคลังหรือยอดต้องผลิต · Free ใช้แผนจัดสรรที่บันทึกแยกต่างหาก'}
         : {id:'reserved',label:'จองอื่นๆ · เจรจา 80%+',month:sales.month,salesGroup:'negotiation',pending:true,pendingMessage:sales.reason},
-      {id:'free', label:'Free Stock · ทั้งคลัง', data:free, money:freeMoney, moneyLabel:'มูลค่า Free · ราคาประเมินที่บันทึก',
+      {id:'free', label:'Free Stock · ตามบัญชีจองที่บันทึก', data:free, money:freeMoney, moneyLabel:'มูลค่า Free · ราคาประเมินที่บันทึก',
         breakdown:current ? '<div hidden data-internal-metadata>'+line('ฐานข้อมูล',esc(current.stockReportDate)+(current.stockRevision !== undefined ? ' · รุ่น '+esc(current.stockRevision) : ''))+'</div>' + line('เทียบ 4×8 หนา 2.5 · รวมไม้แถบ',n(free.eq25)+' แผ่นเทียบ') +
           (verified?line('แผนที่บันทึก · จัดสรรกลุ่มรับเงิน/LCเดือนนี้',qtyText(allocation.current.soldUnloaded.allocated))+line('แผนที่บันทึก · จัดสรรออเดอร์อื่นเดือนนี้',qtyText(allocation.current.other.allocated))+
             line('มีของรองรับภาระเดือนอื่นในแผน',qtyText(allocation.carry.allocated))+line('Free ตามสูตร · Physical ลบของที่จัดสรร',qtyText(allocation.totals.formulaFree))+
@@ -629,12 +656,13 @@
       const breakdown=card.id==='free'?`<details class="ss-free-allocation-basis"><summary>ดูการหักจองและที่มาของ Free</summary>${card.breakdown}<small class="ss-overview-basis">${esc(card.basis)}</small></details>`:card.breakdown;
       const stockValueHTML=`<div class="ss-overview-value"><span>${esc(card.moneyLabel)}</span><b>${money(card.money)}${liveWarehouse && !card.data.complete && card.money !== null ? ' · ส่วนที่ยืนยันได้' : ''}</b>${native}${coverage}${stockFx}</div>`;
       const valueHTML=card.valueHTML!==undefined?card.valueHTML:card.id==='physical'&&free?`<div class="ss-overview-value-pair">${stockValueHTML}<div class="ss-overview-value ss-physical-free-estimate" data-physical-free-estimate><span>มูลค่า Free Stock · ราคาสต๊อก</span><b data-free-estimate-value>${money(freeMoney)}${liveWarehouse&&!free.complete&&freeMoney!==null?' · ส่วนที่ยืนยันได้':''}</b>${coverageFor(free)}</div></div>`:stockValueHTML;
-      const content = `<div class="ss-card-overview"><h3>${esc(card.label)}</h3><div class="ss-overview-quantity"><strong>${n(card.data.quantity.sheet)}</strong><span>แผ่น</span>${card.data.quantity.strip&&!(card.id==='physical'&&boundPhysicalComposition(physical)) ? `<small>ไม้แถบ ${n(card.data.quantity.strip)} ชิ้น</small>` : ''}</div>${composition}${valueHTML}<div class="ss-overview-breakdown">${breakdown}</div><small class="ss-overview-basis"${['physical','free'].includes(card.id)?' hidden data-internal-metadata':''}>${esc(card.basis)}</small>${model?.stale && !['sold','reserved'].includes(card.id) ? `<small class="ss-overview-warning">${liveWarehouse ? 'ยอดคลังส่วนกลางล่าสุด · ต่างจากฐานหัวข้อ02ที่ยังเป็นชุดตรวจย้อนหลัง' : 'วัน/จำนวน/ราคา/เรทต่างหรือยังยืนยันไม่ได้ · ชุดตรวจย้อนหลัง'}</small>` : ''}</div>`;
+      const visibleBasis=['physical','free'].includes(card.id)?`<small class="ss-card-data-basis">${esc(warehouseBasisText(current,card.id))}</small>`:'';
+      const content = `<div class="ss-card-overview"><h3>${esc(card.label)}</h3>${visibleBasis}<div class="ss-overview-quantity"><strong>${n(card.data.quantity.sheet)}</strong><span>แผ่น</span>${card.data.quantity.strip&&!(card.id==='physical'&&boundPhysicalComposition(physical)) ? `<small>ไม้แถบ ${n(card.data.quantity.strip)} ชิ้น</small>` : ''}</div>${composition}${valueHTML}<div class="ss-overview-breakdown">${breakdown}</div><small class="ss-overview-basis"${['physical','free'].includes(card.id)?' hidden data-internal-metadata':''}>${esc(card.basis)}</small>${model?.stale && !['sold','reserved'].includes(card.id) ? `<small class="ss-overview-warning">${liveWarehouse ? 'ยอดคลังส่วนกลางล่าสุด · ต่างจากฐานหัวข้อ02ที่ยังเป็นชุดตรวจย้อนหลัง' : 'วัน/จำนวน/ราคา/เรทต่างหรือยังยืนยันไม่ได้ · ชุดตรวจย้อนหลัง'}</small>` : ''}</div>`;
       const cardMonth=card.month||model?.month;
       const followup=card.id==='free'?'<details class="ss-free-followup-panel" data-free-followup-panel><summary>ติดตาม Free Stock · รายการพร้อมขาย</summary><div data-free-followup-host role="region" aria-label="ติดตาม Free Stock ร่วมกับทะเบียน">กำลังเชื่อมทะเบียน…</div></details>':'';
       return `<div class="ss-kpi ss-kpi-${card.id}" data-stock-card="${card.id}"${salesAttrs}${cardMonth ? ` data-order-header-month="${esc(cardMonth)}"` : ''}${liveWarehouse ? ` data-current-stock-revision="${esc(current.stockRevision)}"` : ''}><div class="ss-card-overview-wrap"${open?' hidden':''}>${content}</div><button type="button" class="ss-card-toggle" data-stock-card-toggle="${card.id}" aria-expanded="${open}" aria-controls="ss-card-details-${card.id}" data-html2canvas-ignore>${open?'ซ่อน':'ดู'}รายละเอียด · ${esc(card.label)}</button><div class="ss-card-detail-content" id="ss-card-details-${card.id}"${open?'':' hidden'}>${content}${card.detail || ''}</div>${followup}</div>`;
     }).join('');
   }
-  return {build, render, sourceText, summarizeMoney, warehouseProjection,physicalComposition,freeCompositionView,categoryFreeSummary,currentBangkokMonth,currentMonthSoldView,currentAllocationView,salesOnlyReviewValid};
+  return {build, render, sourceText, summarizeMoney, warehouseProjection,warehouseBasisText,renderWarehouseBasis,physicalComposition,freeCompositionView,categoryFreeSummary,currentBangkokMonth,currentMonthSoldView,currentAllocationView,salesOnlyReviewValid};
 });
 

@@ -220,7 +220,8 @@
       if(valid(sheet)&&valid(strip)&&Number.isFinite(data.exchangeRate)&&data.exchangeRate>0)sold={qty:sheet.qty,stripQty:strip.qty,eq4x8:sheet.eq4x8+strip.eq4x8,eq:sheet.eq+strip.eq,value:sheet.valueTHB+strip.valueTHB+(sheet.valueUSD+strip.valueUSD)*data.exchangeRate,unpricedQty:sheet.unpricedQty+strip.unpricedQty,month:String(evidence.month),capturedAt:String(evidence.capturedAt)};
     }
     const currentMonthSold=window.AAFOrderHeader?.currentMonthSoldView(data.currentMonthSold)||null;
-    const reservationPlan={checksum:typeof data.sellablePlan?.checksum==='string'?data.sellablePlan.checksum:null,capturedAt:typeof data.sellablePlan?.source?.capturedAt==='string'?data.sellablePlan.source.capturedAt:null};
+    const reservationPlan={checksum:typeof data.sellablePlan?.checksum==='string'?data.sellablePlan.checksum:null,capturedAt:typeof data.sellablePlan?.source?.capturedAt==='string'?data.sellablePlan.source.capturedAt:null,
+      reportDate:typeof data.sellablePlan?.reportDate==='string'?data.sellablePlan.reportDate:null,appliedAt:typeof data.sellablePlan?.appliedAt==='string'?data.sellablePlan.appliedAt:null};
     const gradeRank=g=>gradeOrder.includes(g)?gradeOrder.indexOf(g):gradeOrder.length;
     const orderedThicknessGrades=[...thicknessGrades].map(([t,children])=>[t,[...children].sort(([a],[b])=>gradeRank(a)-gradeRank(b)||(a<b?-1:a>b?1:0))]);
     const m={rows,total,grades:[...grades],thickness:[...thickness],thicknessGrades:orderedThicknessGrades,aging,agingEquivalent,agingEquivalentByThickness:[...agingEquivalentByThickness],reportDate:data.report.reportDate,updatedAt:data.updatedAt,importedAt:data.importedAt,revision:String(data.revision??''),exchangeRate:data.exchangeRate,sourceRowCount:data.report.sourceRowCount,renderedAt:new Date().toISOString(),cash,cashError,sold,currentMonthSold,reservationPlan};
@@ -912,6 +913,7 @@ return `<h4>ต้องผลิตเพิ่ม · ${esc(shown)} มม. · 
       <div data-stock-price-panel-host data-html2canvas-ignore></div>
       <div data-stock-readiness-slot hidden>${readinessHTML(m)}</div>
       <div class="ss-section-title"><span>01</span><h3>ภาพรวมแยกเกรดและความหนา · ทั้งคลัง</h3></div>
+      ${window.AAFOrderHeader?.renderWarehouseBasis?.(currentWarehouse(m))||'<section class="ss-data-basis" data-saved-reservations-basis><strong>จองค้างทุกเดือน · บัญชีที่บันทึก</strong><span>แยกจากยอดขายเดือนนี้ · รอยืนยันวันที่ฐานจอง</span></section>'}
       <p class="ss-help ss-reservation-help"><strong>จำนวนจองตามแผนทั้งคลังเดิม ไม่ใช่จองเฉพาะเดือนหรือคิวใหม่หัวข้อ02</strong><br>จองรวม = จองมีของ + จองต้องผลิตเพิ่ม · Physical − จองมีของ = Free · แยกคำนวณรายสเปกก่อนรวม ไม่เอาของคนละสเปกหักกัน${m.rows.some(r=>r.freeReconciliationException)?'<br><strong class="ss-manual">มีค่า Free ที่บันทึกไว้ต่างจากสูตรในบางสเปก · คงค่าที่บันทึกไว้ ไม่ล้างค่าปรับเอง</strong>':''}</p>
       <div class="ss-groups">${groupTable('แยกตามเกรด',m.grades,'เกรด',t)}${groupTable('แยกตามความหนา',m.thickness.filter(([,totals])=>totals.qty>0||totals.committedQty>0||totals.freeQty>0),'หนา (mm)',t,{grades:m.thicknessGrades,expanded:thicknessOpen,productionExpanded:productionOpen,model:m})}</div>
       ${agingPanel(m)}
@@ -929,6 +931,13 @@ return `<h4>ต้องผลิตเพิ่ม · ${esc(shown)} มม. · 
   }
 
   const style=document.createElement('style');style.textContent=`
+    [data-aaf-stock-summary] .ss-data-basis{margin:18px 0 12px;padding:14px 18px;border:1px solid #b8d0c8;border-radius:16px;background:rgba(247,252,250,.88);color:#24483f;font-size:14px;line-height:1.6}
+    [data-aaf-stock-summary] .ss-data-basis-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px 20px;flex-wrap:wrap}
+    [data-aaf-stock-summary] .ss-data-basis-heading strong{font-size:16px}
+    [data-aaf-stock-summary] .ss-data-basis small,[data-aaf-stock-summary] .ss-card-data-basis{display:block;font-size:13px;color:#46645c;line-height:1.6}
+    [data-aaf-stock-summary] .ss-data-basis-detail{margin-top:7px;max-width:760px}
+    [data-aaf-stock-summary] .ss-data-basis-detail summary{cursor:pointer;font-weight:600}
+    [data-aaf-stock-summary] .ss-data-basis-warning{margin:5px 0;color:#914000;font-weight:600}
     [data-aaf-stock-summary] .ss-physical-item-value>small{display:block;line-height:1.5;margin-top:4px;font-weight:500}
     [data-aaf-stock-summary] .ss-all-production{margin:24px 0;padding:24px;border:1px solid #e5d4b8;border-radius:22px;background:rgba(255,250,239,.96);box-shadow:0 9px 30px #193a3115;color:#294335;break-inside:auto}
     [data-aaf-stock-summary] .ss-all-production-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}

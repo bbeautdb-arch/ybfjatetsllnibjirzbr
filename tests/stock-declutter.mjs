@@ -47,6 +47,13 @@ function harness({owner=true,menu=true,menuOpen=false,autoStart=true}={}){
 }
 const marked=node=>node.getAttribute('data-stock-declutter-hide');
 
+test('compact saved-basis and manual-Free warnings stay visible outside legacy prose',()=>{
+  const h=harness(),basis=h.make('section','ss-data-basis'),warning=h.make('p','ss-data-basis-warning');
+  basis.setAttribute('data-saved-reservations-basis','');basis.append(warning);h.content.append(basis);h.app.restore(h.root);
+  assert.equal(marked(basis),null);assert.equal(marked(warning),null);assert.equal(basis.hidden,false);
+  assert.equal(warning.isConnected,true);assert.equal(marked(h.help),'reservation-help');
+});
+
 test('owner declutters requested captions and old sales/footer without removing tables, source nodes or selector state',()=>{
   const h=harness();assert.equal(marked(h.overviewFooter),'overview-footer');assert.equal(marked(h.title),'section01-title');assert.equal(marked(h.help),'reservation-help');
   assert.equal(marked(h.sales),'owner-legacy-sales');assert.equal(marked(h.footer),'owner-report-footer');assert.equal(marked(h.title02),null);

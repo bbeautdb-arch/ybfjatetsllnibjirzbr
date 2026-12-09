@@ -20,6 +20,40 @@
   const clone=value=>JSON.parse(JSON.stringify(value));
   const pending=(reason,now)=>({schemaVersion:SCHEMA,available:false,complete:false,month:currentMonth(now),reason:reason||'รอข้อมูลสดหน้า 09 เดือนปัจจุบันจากหน้าประชุมขาย'});
   const close=(a,b)=>valid(a)&&valid(b)&&Math.abs(a-b)<=Math.max(1e-7,Math.abs(b)*1e-10);
+  // A row repeated in a subgroup is the same canonical source row, not just
+  // the same ID. Keep exact source dimensions/status and unknown values;
+  // never normalize these fields with warehouse allocation aliases.
+  const canonicalRowFields=['id','orderId','originalId','sourceItemId','document','invoice','customer','primaryCustomer','salesperson',
+    'category','sourceCategory','salesStatus','goodsStatus','paymentStatus','sourceForecast','unclassifiedStatus',
+    'mixed','originalGrade','ratio','originalQuantity','quantity','widthMm','lengthMm','thicknessMm','grade','unit',
+    'equivalent25','equivalent4x8','containers','carrier','amountCarrier','etd','readyDate','fromETD',
+    'orderSpansCategories','sourceOrderSpansCategories','sourceRef','orderAmount','paymentOrderAmount','payment','pricing'];
+  // Match the canonical producer's distinct() semantics, including whitespace
+  // and absent customer/original-item names; unknown names are not customers.
+  const identity=value=>typeof value==='string'?value.trim():'';
+  const sameValue=(a,b)=>{
+    if(a===b)return true;
+    if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+    const keys=Object.keys(a),other=Object.keys(b);
+    return keys.length===other.length&&keys.every(key=>Object.hasOwn(b,key)&&sameValue(a[key],b[key]));
+  };
+  const sameCanonicalRow=(a,b)=>canonicalRowFields.every(field=>sameValue(a[field],b[field]));
+  const quantityFields=['sheets','strips','equivalent25','sheetEquivalent25','stripEquivalent25'];
+  const missingFields=['quantityMissing','unitMissing','equivalentMissing'];
+  function samePartition(parent,children){
+    const byId=new Map(parent.rows.map(row=>[identity(row.id),row])),seen=new Set();
+    for(const child of children)for(const row of child.rows){
+      const id=identity(row.id),original=byId.get(id);
+      if(!original||seen.has(id)||!sameCanonicalRow(original,row))return false;
+      seen.add(id);
+    }
+    if(seen.size!==byId.size)return false;
+    // Quantities and missing-line counts partition additively. Unique orders,
+    // customers and original items do not: one PI may be partly loaded, and
+    // MIX rows may share one original item across more than one subgroup.
+    return quantityFields.every(field=>close(parent.summary[field],children.reduce((sum,child)=>sum+child.summary[field],0)))&&
+      missingFields.every(field=>parent.summary[field]===children.reduce((sum,child)=>sum+child.summary[field],0));
+  }
   function validate(value,warehouse,now=Date.now()){
     try{
       const month=currentMonth(now),source=value?.proof?.source,stock=value?.proof?.stock;
@@ -30,12 +64,18 @@
         return pending('ข้อมูลขายยังไม่ยืนยันว่าเป็นเดือนปัจจุบัน · ไม่ใช้เดือนที่เลือกย้อนหลังแทน',now);
       if(!warehouse||!stock||!count(stock.revision)||stock.reportDate!==warehouse.stockReportDate||revisionId(stock.revision)!==revisionId(warehouse.stockRevision))
         return pending('ฐานสต๊อกของหน้าประชุมกับหน้าสต๊อกไม่ตรงกัน · รออ่านฐานเดียวกันโดยไม่เปลี่ยนยอดคลัง',now);
+      // Native stock hashes are an additional identity guard when both sides
+      // expose one. A derived sales projection fingerprint is never a stock
+      // checksum, and older hash-less snapshots still require date+revision.
+      if(identity(stock.checksum)&&identity(warehouse.stockChecksum)&&identity(stock.checksum)!==identity(warehouse.stockChecksum))
+        return pending('checksum สต๊อกของหน้าประชุมกับหน้าสต๊อกไม่ตรงกัน · รออ่านฐานเดียวกัน',now);
       const check=(group,categories)=>{
         if(!Array.isArray(group?.rows)||!group.summary)return false;
         const ids=new Set(),orders=new Set(),items=new Set(),customers=new Set();let sheets=0,strips=0,eq=0,sheetEq=0,stripEq=0,qMissing=0,uMissing=0,eMissing=0;
         for(const row of group.rows){
-          if(typeof row?.id!=='string'||!row.id||ids.has(row.id)||!categories.includes(row.category)||typeof row.orderId!=='string'||!row.orderId)return false;
-          ids.add(row.id);orders.add(row.orderId);if(row.originalId)items.add(row.originalId);if(row.primaryCustomer)customers.add(row.primaryCustomer);
+          const id=identity(row?.id),orderId=identity(row?.orderId);
+          if(!id||ids.has(id)||!categories.includes(row.category)||!orderId)return false;
+          ids.add(id);orders.add(orderId);if(identity(row.originalId))items.add(identity(row.originalId));if(identity(row.primaryCustomer))customers.add(identity(row.primaryCustomer));
           if(!valid(row.quantity))qMissing++;else if(row.unit==='sheet')sheets+=row.quantity;else if(row.unit==='strip')strips+=row.quantity;
           if(!['sheet','strip'].includes(row.unit))uMissing++;
           if(!valid(row.equivalent25))eMissing++;else{eq+=row.equivalent25;if(row.unit==='sheet')sheetEq+=row.equivalent25;if(row.unit==='strip')stripEq+=row.equivalent25;}
@@ -43,15 +83,17 @@
         }
         const s=group.summary;
         return close(s.sheets,sheets)&&close(s.strips,strips)&&close(s.equivalent25,eq)&&close(s.sheetEquivalent25,sheetEq)&&close(s.stripEquivalent25,stripEq)&&
-          s.orders===orders.size&&s.originalItems===items.size&&s.quantityMissing===qMissing&&s.unitMissing===uMissing&&s.equivalentMissing===eMissing;
+          s.orders===orders.size&&s.customers===customers.size&&s.originalItems===items.size&&
+          (!Object.hasOwn(s,'displayRows')||s.displayRows===group.rows.length)&&
+          s.quantityMissing===qMissing&&s.unitMissing===uMissing&&s.equivalentMissing===eMissing;
       };
       const confirmed=value.groups?.confirmed,negotiation=value.groups?.negotiation;
       if(!check(confirmed,['loaded','waiting','confirmed'])||!check(negotiation,['negotiation'])||negotiation.rows.some(row=>row.sourceForecast===true||row.sourceCategory==='forecast'||row.sourceRef?.collection==='forecastLines')||
         !check(confirmed.loaded,['loaded'])||!check(confirmed.pending,['waiting','confirmed'])||!check(confirmed.vessel,['waiting'])||!check(confirmed.pi,['confirmed']))
         return pending('ยอดรวมกับรายการขายในชุดเดียวกันยังตรวจไม่ตรง · ไม่ใช้ยอดเก่าแทน',now);
-      const ids=rows=>rows.map(r=>r.id).sort().join('|');
-      if(ids(confirmed.rows)!==ids([...confirmed.loaded.rows,...confirmed.pending.rows])||ids(confirmed.pending.rows)!==ids([...confirmed.vessel.rows,...confirmed.pi.rows]))return pending('รายการโหลดแล้ว/รอโหลดแบ่งไม่ครบชุด · รอตรวจ',now);
-      if(confirmed.rows.some(row=>negotiation.rows.some(other=>other.id===row.id)))return pending('รายการขายยืนยันกับเจรจาซ้ำกัน · รอตรวจ',now);
+      if(!samePartition(confirmed,[confirmed.loaded,confirmed.pending])||!samePartition(confirmed.pending,[confirmed.vessel,confirmed.pi]))return pending('รายการและยอดโหลดแล้ว/รอโหลดไม่ตรงกับชุดขายยืนยันเดียวกัน · รอตรวจ',now);
+      const confirmedIds=new Set(confirmed.rows.map(row=>identity(row.id)));
+      if(negotiation.rows.some(row=>confirmedIds.has(identity(row.id))))return pending('รายการขายยืนยันกับเจรจาซ้ำกัน · รอตรวจ',now);
       return clone(value);
     }catch{return pending('ข้อมูลขายสดยังตรวจไม่ครบ · ไม่ใช้ยอดเก่าหรือศูนย์แทน',now);}
   }
@@ -83,12 +125,12 @@
   }
   function renderCard(id,value,expanded=new Set(),warehouse,now=Date.now()){
     if(!['sold','reserved'].includes(id))return '';
-    const v=validate(value,warehouse,now),isSold=id==='sold',title=isSold?'ขายแล้วเดือนนี้ · ยืนยันแล้ว':'เจรจา · ยังไม่ยืนยันขาย';
+    const v=validate(value,warehouse,now),isSold=id==='sold',title=isSold?'ขายเดือนนี้ · ยืนยันแล้ว':'เจรจา · ยังไม่ยืนยันขาย';
     const attrs=`data-stock-card="${id}" data-current-sales-group="${isSold?'confirmed':'negotiation'}" data-live-sales-card="v1" data-order-header-month="${esc(v.month)}"`;
     if(!v.available)return `<div class="ss-kpi ss-kpi-${id}" ${attrs}><h3>${title}</h3><p role="status">${esc(v.reason)}</p><small>ไม่ใช้ยอดเก่าหรือเดือนอื่นแทน · สต๊อกเดิมไม่เปลี่ยน</small></div>`;
     const group=v.groups[isSold?'confirmed':'negotiation'],s=group.summary,open=expanded.has(id);
     const scope=isSold?'โหลดแล้ว + มีเรือแล้ว + เปิด PI แล้ว':'ยังไม่รวมเป็นยอดขายยืนยันหรือยอดกันสต๊อก';
-    const subsets=isSold?line('โหลดแล้ว',quantities(group.loaded.summary))+line('ยังไม่โหลด · มีเรือ + PI',quantities(group.pending.summary))+`<details data-live-sales-detail="confirmed-subsets"><summary>แยกมีเรือ / เปิด PI</summary>${line('มีเรือแล้ว',quantities(group.vessel.summary))}${line('เปิด PI แล้ว',quantities(group.pi.summary))}</details>`:'';
+    const subsets=isSold?line('โหลดแล้วเดือนนี้',quantities(group.loaded.summary))+line('ยังไม่โหลดเดือนนี้ · มีเรือ + PI',quantities(group.pending.summary))+`<details data-live-sales-detail="confirmed-subsets"><summary>แยกมีเรือ / เปิด PI</summary>${line('มีเรือแล้ว',quantities(group.vessel.summary))}${line('เปิด PI แล้ว',quantities(group.pi.summary))}</details>`:'';
     const unknownSheet=group.rows.some(row=>row.unit==='sheet'&&!valid(row.quantity)||!['sheet','strip'].includes(row.unit)),knownSheet=group.rows.some(row=>row.unit==='sheet'&&valid(row.quantity));
     const quantityWarning=s.quantityMissing||s.unitMissing?`<small class="ss-overview-warning">ส่วนที่ทราบ · รอจำนวน ${n(s.quantityMissing)} รายการ / รอหน่วย ${n(s.unitMissing)} รายการ</small>`:'';
     const content=`<div class="ss-card-overview"><h3>${title}</h3><small>${esc(label(v.month))} · ${scope}</small><div class="ss-overview-quantity"><strong>${n(unknownSheet&&!knownSheet?null:s.sheets)}</strong><span>แผ่น</span>${s.strips?`<small>ไม้แถบ ${n(s.strips)} ชิ้น</small>`:''}${quantityWarning}</div><div class="ss-overview-breakdown">${equivalent(s)}${line('ใบขาย / ลูกค้า / รายการสินค้า',`${n(s.orders)} / ${n(s.customers)} / ${n(s.originalItems)}`)}${subsets}</div>${financeHTML({...group,id:isSold?'confirmed':'negotiation'})}${!v.complete||s.quantityMissing||s.unitMissing||s.equivalentMissing?'<small class="ss-overview-warning">ข้อมูลบางส่วน · รวมเฉพาะรายการและยอดที่ตรวจได้</small>':''}<small>หน้า 09 สด · ${esc(new Date(v.proof.source.capturedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))}</small></div>`;
