@@ -128,7 +128,7 @@ test('render hooks surround the destructive report update and error removal; onl
   assert.ok(update.indexOf('AAFStockHeroToolbar?.restore(root)')<update.indexOf('restorePhysicalGrades(root)'));
   const error=summary.slice(summary.indexOf('  function showError(message){'),summary.indexOf('  let jumpedToCash'));
   assert.ok(error.indexOf('AAFStockHeroToolbar?.fallback(root)')<error.indexOf("root.querySelector('.ss-sheet')?.remove()"));
-  const manager=read('stock_manager.html');assert.ok(manager.indexOf('stock_hero_toolbar.js?v=20261210-mail-prices-v1')<manager.indexOf('stock_summary.js?v=20261210-mail-prices-v1'));
+  const manager=read('stock_manager.html');assert.ok(manager.indexOf('stock_hero_toolbar.js?v=20261210-mail-prices-v1')<manager.indexOf('stock_summary.js?v=20261210-p09-totals-v1'));
   assert.match(manager,/purchasing-only-guard\.js/);assert.match(manager,/stock_access\.js/);assert.match(manager,/stock_shared\.js\?v=20261210-mail-prices-v1/);
   const shared=read('stock_shared.js');assert.match(shared,/\$\('stock-owner-tools'\).hidden=!\(isOwner\(\)&&can\('import'\)\)/);assert.match(shared,/\$\('stock-sales-tools'\).hidden=!salesLink/);
 });

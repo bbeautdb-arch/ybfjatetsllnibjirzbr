@@ -1,5 +1,6 @@
 import {readFileSync,readdirSync} from 'node:fs';
 import {Script} from 'node:vm';
+import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 const files=readdirSync(new URL('../',import.meta.url)).filter(f=>/\.(html|js)$/.test(f));
 const portalBase='https://bbeautdb-arch.github.io/ybfjatetsllnibjirzbr/';
@@ -20,7 +21,8 @@ for(const file of files){
  const source=readFileSync(new URL('../'+file,import.meta.url),'utf8');
  assert(!source.includes('bbeautdb-arch.github.io/'+'AAF-System/'),'Legacy portal URL in public runtime: '+file);
  assert(!/AAF_PLAN_SECRET|const API_SECRET|const LOG_SECRET|password\s*:\s*['"][^'"]+/.test(source),'Public secret in '+file);
- if(file.endsWith('.js'))new Script(source,{filename:file});
+ if(file==='stock_sales04_native.js')execFileSync(process.execPath,['--input-type=module','--check'],{input:source});
+ else if(file.endsWith('.js'))new Script(source,{filename:file});
  else for(const match of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){if(!/\bsrc=|application\/(ld\+)?json/.test(match[1])&&match[2].trim())new Script(match[2],{filename:file});}
  for(const match of source.matchAll(/(?:href|src)=["']([\w.-]+\.(?:html|js))["']/g))assert(files.includes(match[1]),'Broken local link '+file+' -> '+match[1]);
 }

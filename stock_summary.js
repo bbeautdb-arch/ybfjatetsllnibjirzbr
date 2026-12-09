@@ -1532,16 +1532,19 @@ return `<tbody><tr data-thickness-parent="${esc(k)}"><th scope="row"><button typ
       // Snapshot the rendered content before canvas/fonts yield: header groups,
       // receipt evidence and catalog prices can refresh independently of latest.
       // A report must not mix an older captured warehouse with those later reads.
+      const sales04Capture=which==='cash'?null:window.AAFSales04Workspace?.exportSnapshot?.();
+      const verifySales04=()=>{if(sales04Capture&&!sales04Capture.valid())throw new Error('ข้อมูลหรือสิทธิ์หน้า 09 เปลี่ยนระหว่างสร้างภาพ กรุณาดาวน์โหลดใหม่');};
       const capturedHTML=which==='cash'?window.AAFStockCash.render(captured.cash):which==='overview'?dailyOverviewHTML(captured):html(captured,capturedThickness,capturedProduction,capturedProductionContext);
       const canvasFn=await loadCanvas();await document.fonts?.ready;
       box=document.createElement('div');box.dataset.aafStockSummary='';box.className='ss-export'+(which==='overview'?' ss-overview-export':'');box.style.cssText='position:absolute;left:-20000px;top:0;width:1440px;box-sizing:border-box;padding:0;background:white;';box.innerHTML=capturedHTML;document.body.append(box);
       for(const card of box.querySelectorAll('[data-stock-card]'))setCardView(card,which!=='overview');
+      verifySales04();sales04Capture?.paint(box);
       restorePhysicalGrades(box,capturedPhysicalGrades);
       const sheet=which==='overview'?box:box.querySelector(which==='cash'?'.cash-sheet':'.ss-sheet'),width=Math.ceil(sheet.getBoundingClientRect().width),height=Math.ceil(sheet.getBoundingClientRect().height),scale=Math.min(1.5,30000/height,Math.sqrt(48000000/(width*height)));
       if(scale<0.65)throw new Error('ข้อความยาวเกินขนาดภาพที่อ่านได้ในรูปเดียว กรุณาถ่ายภาพเต็มหน้าผ่านเบราว์เซอร์แทน');
       const canvas=await canvasFn(sheet,{backgroundColor:'#ffffff',scale,width,height,windowWidth:1500,windowHeight:1000,scrollX:0,scrollY:0,logging:false});
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw new Error('เบราว์เซอร์สร้างภาพไม่สำเร็จ');
-      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(which==='cash'?'AAF_Stock_Cash_':which==='overview'?'AAF_Daily_Overview_':'AAF_Stock_Summary_')+captured.reportDate+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      verifySales04();const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(which==='cash'?'AAF_Stock_Cash_':which==='overview'?'AAF_Daily_Overview_':'AAF_Stock_Summary_')+captured.reportDate+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
       status(`${which==='overview'?'ดาวน์โหลดภาพรวม 4 กล่องแล้ว':`ดาวน์โหลดภาพครบ ${captured.rows.length} สเปกแล้ว`} · ข้อมูลบันทึก ${when(captured.updatedAt)}${latest!==captured?' · มีข้อมูลใหม่บนหน้าจอหลังเริ่มสร้างภาพ':''}`);
     }catch(e){status('ยังไม่ได้ดาวน์โหลดภาพ: '+e.message);}finally{box?.remove();exporting=false;root.querySelectorAll('.ss-download,.cash-download,.ss-overview-download').forEach(b=>b.disabled=!latest);}
   }

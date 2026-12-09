@@ -1,5 +1,5 @@
-/* Sales04 navigation only. This module never reads credentials, sends a
-   request, stores report data or mounts the owner-only sales meeting. */
+/* Sales04 presentation. Only public aggregate fields from the native feed
+   enter these two cards; the feed owns login and stock remains independent. */
 (function(root,factory){
   'use strict';
   if(typeof module==='object'&&module.exports)module.exports={createSales04Workspace:factory};
@@ -7,7 +7,49 @@
 })(typeof window==='undefined'?null:window,function createSales04Workspace(win){
   'use strict';
   const doc=win.document;
-  let access=null,activeRoot=null,nav=null,note=null,status=null,observed=null,observer=null;
+  let access=null,activeRoot=null,nav=null,note=null,status=null,observed=null,observer=null,feedHost=null,feed=null,unsubscribe=null,timer=null,epoch=0,latest=null;
+  const rendered=new WeakMap(),now=()=>win.Date?.now?.()??Date.now(),month=()=>new Date(now()+7*3600000).toISOString().slice(0,7);
+  const fmt=n=>Number.isFinite(n)?n.toLocaleString('th-TH',{maximumFractionDigits:2}):'—';
+  const node=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+  const measures=['sheets','strips','equivalent25','orders','customers','originalItems'];
+  const pending=why=>({state:'pending',month:month(),reason:why||'เชื่อมบัญชีฝ่ายขายเพื่อดูยอดเดือนนี้',capturedAt:null,groups:null});
+  function clean(raw){
+    if(!raw||!['live','partial'].includes(raw.state))return pending(typeof raw?.reason==='string'?raw.reason.slice(0,240):null);
+    const stamp=Date.parse(raw.capturedAt),m=month();
+    if(raw.month!==m||!Number.isFinite(stamp)||stamp>now()||new Date(stamp+7*3600000).toISOString().slice(0,7)!==m)return pending('รอยืนยันยอดหน้า 09 ของเดือนปัจจุบัน');
+    if(!raw.groups?.confirmed||!raw.groups?.negotiation)return pending('ยังยืนยันยอดทั้งสองกลุ่มไม่ได้');
+    const groups={};let partial=raw.state==='partial';
+    for(const kind of ['confirmed','negotiation']){
+      groups[kind]={};
+      for(const key of measures){const v=raw.groups[kind][key],good=Number.isFinite(v)&&v>=0&&(!['orders','customers','originalItems'].includes(key)||Number.isSafeInteger(v));groups[kind][key]=good?v:null;if(!good)partial=true;}
+    }
+    return {state:partial?'partial':'live',month:m,capturedAt:new Date(stamp).toISOString(),groups,reason:partial&&typeof raw.reason==='string'?raw.reason.slice(0,240):''};
+  }
+  const shown=()=>!latest?pending():latest.month===month()?latest:pending('รอยืนยันยอดหน้า 09 ของเดือนปัจจุบัน');
+  function paint(card,id,s,printing=false){
+    const group=id==='sold'?'confirmed':'negotiation',fingerprint=JSON.stringify([s.state,s.month,s.capturedAt,s.groups?.[group],s.reason,printing]),old=rendered.get(card);
+    if(old?.signature===fingerprint&&old.el.parentElement===card)return;
+    const box=node('div',undefined,'ss-card-overview'),header=node('h3',id==='sold'?'ขายยืนยันเดือนนี้':'เจรจา · ยังไม่ใช่ยอดจองคลัง');
+    box.setAttribute('data-sales04-aggregate',group);box.setAttribute('data-source-state',s.state);box.append(header);
+    if(!s.groups){
+      box.append(node('p','—','ss-overview-quantity'),node('small',s.reason,'ss-overview-warning'));
+    }else{
+      const b=s.groups[group],q=node('div',undefined,'ss-overview-quantity');q.append(node('strong',fmt(b.sheets)),node('span','แผ่น'));box.append(q);
+      const rows=node('div',undefined,'ss-overview-breakdown'),line=(key,value)=>{const row=node('div',undefined,'ss-overview-line');row.append(node('span',key),node('b',value));rows.append(row);};
+      line('ไม้แถบ',fmt(b.strips)+' ชิ้น');line('เทียบ 4×8 หนา 2.5 มม. · รวมไม้แถบ',fmt(b.equivalent25)+' แผ่นเทียบ');
+      line('ใบขาย / ลูกค้า / รายการสินค้า',fmt(b.orders)+' / '+fmt(b.customers)+' / '+fmt(b.originalItems));
+      box.append(rows,node('small',(s.state==='partial'?'ยอดบางส่วนที่ตรวจได้':'หน้า 09 สด')+' · '+s.month+' · '+new Date(s.capturedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}),'ss-overview-basis'));
+      if(s.state==='partial'&&s.reason)box.append(node('small',s.reason,'ss-overview-warning'));
+    }
+    // The saved review is a different (dated) source; name it as such,
+    // including when navigation cannot prove the same upper/lower snapshot.
+    if(!printing){
+      const current=!!s.groups;
+      const button=node('button',current?(id==='sold'?'ดูรายการมีเรือแล้ว':'ดูรายการเจรจา'):(id==='sold'?'ดูรายงานที่ตรวจไว้ · ยืนยันที่ยังไม่โหลด':'ดูรายงานที่ตรวจไว้ · เจรจา'),'ss-card-toggle');button.type='button';button.setAttribute('data-html2canvas-ignore','');
+      button.addEventListener('click',()=>go(id,card,current));box.append(button);
+    }
+    card.replaceChildren(box);rendered.set(card,{signature:fingerprint,el:box});
+  }
   const routes=[
     ['physical','สต๊อกจริง','[data-stock-card="physical"]'],
     ['free','Free แยกความหนา','[data-warehouse-thickness-table]'],
@@ -19,27 +61,18 @@
   const visible=node=>!!node?.isConnected&&!node.closest('[hidden],[inert],[aria-hidden="true"],[data-stock-declutter-hide]');
   function cardLabels(){
     if(!access||!observed)return;
-    for(const [id,group,title,action] of [
-      ['sold','confirmed','ขายยืนยันเดือนนี้','ดูรายการยืนยันที่ยังไม่โหลด · มีเรือและเปิด PI'],
-      ['reserved','negotiation','เจรจา · ยังไม่ใช่ยอดจองคลัง','ดูรายการที่อยู่ระหว่างเจรจา']
-    ]){
-      const card=observed.querySelector('[data-stock-card="'+id+'"][data-current-sales-group="'+group+'"]');
-      if(!card||card.hasAttribute('data-live-sales-card'))continue;
-      for(const h of card.querySelectorAll('h3'))if(h.textContent!==title)h.textContent=title;
-      const button=card.querySelector('[data-stock-card-toggle]');
-      if(button&&button.getAttribute('aria-expanded')!=='true'&&button.textContent!==action)button.textContent=action;
-    }
+    const s=shown();for(const id of ['sold','reserved']){const card=observed.querySelector('[data-stock-card="'+id+'"]');if(card)paint(card,id,s);}
   }
   function focusDestination(target){
     for(let p=target;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
     target.setAttribute('tabindex','-1');
     target.focus({preventScroll:true});target.scrollIntoView({block:'start',inline:'nearest'});
   }
-  function go(id,card){
+  function go(id,card,current=false){
     if(!access||!visible(activeRoot))return;
     if(id==='sold'||id==='reserved'){
-      const r=win.AAFOrderReview?.openSales04Group?.(id,card?.dataset||{});
-      const text=r?.ok?'':r?.message||'ยังไม่มีรายการขายที่ตรวจตรงกับกล่องนี้';
+      const r=current?(shown().groups&&feed?.openCategory?.(id==='sold'?'waiting':'negotiation')):win.AAFOrderReview?.openSales04Group?.(id,card?.dataset||{});
+      const text=(r===true||r?.ok)?'':r?.message||(current?'ยังเปิดรายการหน้า 09 สดไม่ได้ · ไม่ใช้รายชื่อจากรายงานย้อนหลังแทน':'ยังไม่มีรายการขายที่ตรวจตรงกับกล่องนี้');
       if(card){
         let hint=card.querySelector('[data-sales04-group-status]');
         if(!hint&&text){hint=doc.createElement('small');hint.dataset.sales04GroupStatus='';hint.setAttribute('role','status');hint.className='ss-overview-warning';card.append(hint);}
@@ -81,17 +114,34 @@
       const buttons=doc.createElement('div');buttons.className='ss-sales04-shortcuts';
       for(const [key,label] of routes){const button=doc.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>go(key));buttons.append(button);}
       status=doc.createElement('small');status.hidden=true;status.setAttribute('role','status');
-      nav.append(title,buttons,status);
+      feedHost=node('div');feedHost.setAttribute('data-sales04-native-login','');nav.append(title,buttons,status,feedHost);
     }
-    note.textContent=(access.reportDate?'คลัง ณ '+access.reportDate:'ยังไม่มีวันที่รายงานคลัง')+' · รายการขายใช้ชุดหน้า 09 ที่ตรวจไว้ ไม่ใช่ข้อมูลสด';
-    if(nav.parentElement!==hero)hero.append(nav);
+    note.textContent=(access.reportDate?'คลัง ณ '+access.reportDate:'ยังไม่มีวันที่รายงานคลัง')+' · ยอดเดือนนี้จากบัญชีหน้า 09 · รายงานย้อนหลังแยกจากยอดสด';
+    if(nav.parentElement!==hero){hero.append(nav);try{feed?.mount?.(feedHost);}catch{notice('ยังเปิดส่วนเชื่อมบัญชีหน้า 09 ไม่ได้');}}
   }
   function clear(){
-    access=null;notice('');observer?.disconnect();observed=null;nav?.remove();activeRoot?.removeEventListener('click',intercept,true);activeRoot=null;
+    epoch++;unsubscribe?.();unsubscribe=null;if(timer!==null)win.clearInterval?.(timer);timer=null;latest=pending('รอยืนยันสิทธิ์');cardLabels();access=null;try{feed?.clear?.();}catch{}feed=null;notice('');observer?.disconnect();observed=null;nav?.remove();nav=null;feedHost=null;activeRoot?.removeEventListener('click',intercept,true);activeRoot=null;
   }
   function bind(next){
     if(next?.salesView!==true||!Number.isSafeInteger(next.revision)||next.revision<0){clear();return;}
-    access={revision:next.revision,reportDate:/^\d{4}-\d{2}-\d{2}$/.test(next.reportDate||'')?next.reportDate:null};
+    const reportDate=/^\d{4}-\d{2}-\d{2}$/.test(next.reportDate||'')?next.reportDate:null;
+    if(access?.revision===next.revision&&access.reportDate===reportDate&&feed===win.AAFSales04Feed)return;
+    const generation=++epoch;unsubscribe?.();unsubscribe=null;latest=null;
+    access={revision:next.revision,reportDate,salesView:true};feed=win.AAFSales04Feed??null;cardLabels();
+    if(!feed)return;
+    // Reset source readiness before subscribing. A late emission belonging
+    // to a previous stock binding may not paint the new cards.
+    try{feed.setAccess({...access});unsubscribe=feed.subscribe(raw=>{if(generation!==epoch||!access)return;latest=clean(raw);cardLabels();});}
+    catch{latest=pending('ยังเชื่อมข้อมูลหน้า 09 ไม่สำเร็จ');cardLabels();return;}
+    if(typeof unsubscribe!=='function')unsubscribe=null;
+    if(feedHost)try{feed.mount(feedHost);}catch{notice('ยังเปิดส่วนเชื่อมบัญชีหน้า 09 ไม่ได้');}
+    if(timer===null&&win.setInterval)timer=win.setInterval(()=>{if(latest&&latest.month!==month()){latest=null;cardLabels();}},1000);
   }
-  return {bind,restore,clear};
+  function exportSnapshot(){
+    if(!access)return null;const generation=epoch,s=shown(),capturedMonth=month();
+    const fingerprint=JSON.stringify(s);
+    return {valid:()=>generation===epoch&&!!access&&month()===capturedMonth&&JSON.stringify(shown())===fingerprint,
+      paint(root){for(const id of ['sold','reserved']){const card=root.querySelector('[data-stock-card="'+id+'"]');if(card)paint(card,id,s,true);}}};
+  }
+  return {bind,restore,clear,exportSnapshot};
 });
