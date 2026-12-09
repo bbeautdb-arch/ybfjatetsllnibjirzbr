@@ -79,9 +79,12 @@ test('CSS does not force hidden views open, change details state or disable card
   }
   assert.doesNotMatch(css,/details\s*:\s*not\(\s*\[open\]\s*\)[^{}]*>\s*\*/);
   const header=read('stock_order_header.js'),live=read('stock_live_sales_cards.js');
+  assert.match(header,/data-stock-card-toggle/);assert.match(header,/aria-expanded/);
   for(const source of [header,live]){
-    assert.match(source,/data-stock-card-toggle/);assert.match(source,/aria-expanded/);assert.match(source,/ss-card-detail-content/);assert.match(source,/hidden/);
+    assert.match(source,/data-stock-card-navigate/);assert.match(source,/ss-card-detail-content/);assert.match(source,/hidden/);
   }
+  // A route button takes focus to an existing destination; it is not itself a disclosure.
+  assert.doesNotMatch(live,/<button[^>]*data-stock-card-navigate[^>]*aria-expanded/);
 });
 
 test('narrow displays receive a single-column card layout and avoid fixed-height clipped values',()=>{
