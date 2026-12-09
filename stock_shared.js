@@ -46,6 +46,7 @@
   `;document.head.append(css);
   function denySharedAccess(message){
     accessEpoch++;accessDenied=true;reportData=null;reportDataDay=null;
+    window.AAFSales04Workspace?.clear();
     for(const id of ['stock-summary','stock-owner-tools','shared-report'])if($(id))$(id).hidden=true;
     for(const id of ['stock-table-body','stock-table-foot','raw-table-container','report-summary','stock-owner-state','stock-user'])if($(id))$(id).textContent='';
     if($('download-stock-report'))$('download-stock-report').disabled=true;
@@ -111,6 +112,7 @@
     document.querySelectorAll('[data-draft],[data-price],[data-currency]').forEach(x=>{x.value=draftValue(x.dataset.draft||(x.dataset.price?'price':'currency'),x.dataset.key||x.dataset.price||x.dataset.currency,x.value);});
   };
   function accept(data,refreshReport=false){assertCurrentResponse(data);if(shared&&data.revision!==shared.revision){reportData=null;reportDataDay=null;$('download-stock-report').disabled=true;}accessDenied=false;lastReportRetryAt=Date.now();shared=data;user=data.actor;currentStockData=data.rows;globalExchangeRate=data.exchangeRate;priceDB=Object.fromEntries(data.rows.map(r=>[r.key,r.priceObj]));
+    window.AAFSales04Workspace?.bind({salesView:salesLink,revision:data.revision,reportDate:data.report?.reportDate});
     $('stock-summary').hidden=false;window.AAFStockLinks?.update(data);
     window.AAFSalesPreview?.setAccess?.({...controllerEvidence(data),refreshReport});
     window.AAFOrderReview?.setAccess?.({...controllerEvidence(data),ok:data.ok,actor:data.actor,permissions:data.permissions,annotationAccess:data.annotationAccess,refreshReport,currentMonthSold:data.currentMonthSold,currentAllocation:data.currentAllocation});
@@ -206,7 +208,7 @@
     ownerTools.innerHTML='<span id="stock-owner-state"></span><button type="button" class="shared-btn shared-secondary" id="stock-owner-reload">โหลดล่าสุด</button><span id="stock-owner-message" role="status"></span>';
     $('stock-report-access').before(ownerTools);ownerTools.insertBefore($('btn-open-auto-mail-import'),$('stock-owner-message'));$('stock-owner-reload').onclick=refresh;
     const salesTools=document.createElement('section');salesTools.id='stock-sales-tools';salesTools.hidden=!salesLink;salesTools.setAttribute('aria-label','สถานะสต๊อกฝ่ายขายและโหลดข้อมูลล่าสุด');
-    salesTools.innerHTML='<span id="stock-sales-state" role="status">กำลังตรวจสิทธิ์และโหลดข้อมูลส่วนกลาง...</span><button type="button" class="shared-btn shared-secondary" id="stock-sales-reload">โหลดล่าสุด</button><span id="stock-sales-message" role="status"></span>';
+    salesTools.innerHTML='<span id="stock-sales-state" role="status">กำลังตรวจสิทธิ์และโหลดข้อมูลส่วนกลาง...</span><button type="button" class="shared-btn shared-secondary" id="stock-sales-reload" aria-label="โหลดจากส่วนกลางล่าสุด">โหลดล่าสุด</button><span id="stock-sales-message" role="status"></span>';
     $('stock-report-access').before(salesTools);$('stock-sales-reload').onclick=refresh;
     window.AAFStockPlanUI?.setup(bar);
     const permission=document.createElement('div');permission.id='followup-permission';permission.hidden=true;permission.style.cssText='margin:10px 0;padding:12px;background:#eef2ff;border-radius:8px;font-size:14px';permission.innerHTML='<label>ผู้มีสิทธิ์ลงการติดตามยอดขาย <select id="followup-editor" class="filter-select"></select></label> <button class="shared-btn" id="save-followup-editor">เซฟสิทธิ์</button><span style="margin-left:8px;color:#64748b">แก้ได้เฉพาะติดตามยอดขาย · วีดูและดาวน์โหลดเท่านั้น</span>';bar.after(permission);
@@ -219,9 +221,9 @@
     if(capability){
       $('open-stock-report').hidden=true;
       document.querySelectorAll('#stock-report-access a').forEach(a=>a.hidden=true);
-      const info=document.createElement('div');info.style.cssText='max-width:1500px;width:100%;margin:0 auto 12px;padding:10px 14px;border:1px solid #b6d7cc;background:#effaf5;border-radius:10px;font-size:13px';
-      info.textContent='ลิงก์ฝ่ายขายนี้อ่านอย่างเดียว · ผู้ดูแลใช้บัญชี AAF เพื่อแก้ไขได้โดยไม่ต้องใส่รหัสปลดล็อก · ฝ่ายขายยังใช้รหัสตามสิทธิ์เดิม ';
-      const exit=document.createElement('button');exit.textContent='ใช้บัญชี AAF เพื่อแก้ไข';exit.onclick=()=>window.AAFStockAccess.exit();info.append(exit);$('stock-report-access').before(info);
+      const info=document.createElement('details'),label=document.createElement('summary');label.textContent='สิทธิ์ของลิงก์นี้';info.append(label);
+      const help=document.createElement('span');help.textContent='ไม่แก้จำนวนสต๊อก ยอดจอง หรือหมายเหตุ · ช่องราคาใช้ได้ตามสิทธิ์ของลิงก์ ';
+      const exit=document.createElement('button');exit.type='button';exit.textContent='ใช้บัญชี AAF แทน';exit.onclick=()=>window.AAFStockAccess.exit();info.append(help,exit);salesTools.append(info);
     }
     $('btn-rollback-stock').hidden=true;$('btn-rollback-stock').classList.add('hidden');$('btn-edit-raw').hidden=true;$('btn-edit-raw').style.display='none';$('raw-edit-controls').remove();
     $('btn-open-auto-mail-import').hidden=true;$('btn-sync-price').hidden=true;document.querySelector('input[type=file]').closest('label').hidden=true;$('global-exchange-rate').disabled=true;

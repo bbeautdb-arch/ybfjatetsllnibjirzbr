@@ -54,11 +54,37 @@
     }
     return {changes,invalid};
   }
+  function priceCells(row,draft,disabled){
+    const value=draft?.value??(row.price===null||row.price===undefined?'':String(row.price)),currency=draft?.currency??row.currency??'',suffix=esc(label(row));
+    return `<td><input type="number" step="any" min="0.0000001" inputmode="decimal" data-spp-price aria-label="ราคาสต๊อก ${suffix}" value="${esc(value)}" placeholder="ใส่ราคาต่อหน่วย" ${disabled?'disabled':''}></td><td><select data-spp-currency aria-label="สกุลเงินราคาสต๊อก ${suffix}" ${disabled?'disabled':''}><option value="" ${currency===''?'selected':''}>เลือกสกุลเงิน</option><option value="THB" ${currency==='THB'?'selected':''}>บาท</option><option value="USD" ${currency==='USD'?'selected':''}>USD</option></select></td><td class="spp-row-status">${row.priceStatus==='price-conflict'?'ราคาขนาดกลับด้านขัดกัน · รอตรวจ':hasPrice(row)?'มีราคาที่บันทึก':positive(row.price)?'ขาดสกุลเงิน · เลือกเพื่อยืนยันราคาเดิม':hasStock(row)?'ขาดราคาสต๊อก / สกุลเงิน':'ยอด 0 · ยังไม่มีราคา'}</td>`;
+  }
   function rowMarkup(row,draft,disabled){
-    const value=draft?.value??(row.price===null||row.price===undefined?'':String(row.price));
-    const currency=draft?.currency??row.currency??'';
-    const suffix=esc(label(row));
-    return `<tr data-price-panel-key="${esc(row.key)}"><th scope="row">${esc(row.t)} มม. · ${esc(row.grade)}<small>${num(row.w)} × ${num(row.l)} · ${unit(row)}</small></th><td class="spp-number">${num(row.qty)}</td><td class="spp-number">${num(row.freeQty)}</td><td><input type="number" step="any" min="0.0000001" inputmode="decimal" data-spp-price aria-label="ราคาสต๊อก ${suffix}" value="${esc(value)}" placeholder="ใส่ราคาต่อหน่วย" ${disabled?'disabled':''}></td><td><select data-spp-currency aria-label="สกุลเงินราคาสต๊อก ${suffix}" ${disabled?'disabled':''}><option value="" ${currency===''?'selected':''}>เลือกสกุลเงิน</option><option value="THB" ${currency==='THB'?'selected':''}>บาท</option><option value="USD" ${currency==='USD'?'selected':''}>USD</option></select></td><td class="spp-row-status">${row.priceStatus==='price-conflict'?'ราคาขนาดกลับด้านขัดกัน · รอตรวจ':hasPrice(row)?'มีราคาที่บันทึก':positive(row.price)?'ขาดสกุลเงิน · เลือกเพื่อยืนยันราคาเดิม':hasStock(row)?'ขาดราคาสต๊อก / สกุลเงิน':'ยอด 0 · ยังไม่มีราคา'}</td></tr>`;
+    return `<tr data-price-panel-key="${esc(row.key)}"><th scope="row">${esc(row.t)} มม. · ${esc(row.grade)}<small>${num(row.w)} × ${num(row.l)} · ${unit(row)}</small></th><td class="spp-number">${num(row.qty)}</td><td class="spp-number">${num(row.freeQty)}</td>${priceCells(row,draft,disabled)}</tr>`;
+  }
+  function mailMarkup(source,catalogRows,mode,drafts,enabled,renderCells,context,readOnly){
+    const same=source&&context&&source.reportDate===context.reportDate&&source.revision!=null&&String(source.revision)===String(context.revision);
+    const entries=same&&Array.isArray(source.rows)&&['ready','partial'].includes(source.status)?source.rows:[];
+    const index=new Map(catalogRows.map(row=>[row.key,row])),claimed=new Set(),seen=new Map(),rows=[];
+    for(let n=0;n<entries.length;n++){
+      const entry=entries[n],key=entry.priceKey,row=key?index.get(key):null;
+      const exact=!!row&&entry.canPrice===true&&typeof entry.key==='string'&&Array.isArray(row.rawKeys)&&row.rawKeys.includes(entry.key);
+      if(exact)claimed.add(key);
+      if(row&&!visibleRows([row],mode).length)continue;
+      const first=key?seen.get(key):null;
+      const cells=renderCells(entry);
+      let price;
+      if(!exact)price='<td colspan="3" class="spp-row-status">รอตรวจสเปกกับทะเบียนราคา</td>';
+      else if(first)price=`<td colspan="3" class="spp-row-status">ใช้ราคาเดียวกับลำดับ ${first}</td>`;
+      else if(readOnly)price=`<td>${positive(row.price)?num(row.price):'—'}</td><td>${esc(row.currency||'—')}</td><td>อ่านอย่างเดียว</td>`;
+      else price=priceCells(row,drafts.get(key),!enabled);
+      if(exact&&!first)seen.set(key,n+1);
+      rows.push(`<tr data-mail-price-row${exact&&!first&&!readOnly?' data-price-panel-key="'+esc(key)+'"':''}><th scope="row">${n+1}</th>${cells}${price}</tr>`);
+    }
+    const catalogOnly=visibleRows(catalogRows.filter(row=>!claimed.has(row.key)),mode);
+    const notices=Array.from(new Set([!(entries.length&&same)?(source?.reason||'ยังไม่มีข้อมูลเมลที่ตรงกับรายงานนี้'):null,...(same?source?.issues||[]:[])].filter(Boolean)));
+    const main=rows.length?`<div class="spp-table-wrap"><table aria-label="รายการสต๊อกตามเมล"><thead><tr><th>ลำดับ</th><th>ขนาด (มม.)</th><th>หนา (มม.)</th><th>เกรด</th><th>ยอดตามเมล</th><th>ราคาต่อหน่วย</th><th>สกุลเงิน</th><th>สถานะ</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`:'<p>ยังไม่มีรายการตามเมลในมุมมองนี้</p>';
+    const other=catalogOnly.length&&enabled!==undefined&&!readOnly?`<details class="spp-extra" data-spp-extra><summary>ทะเบียนราคาอื่น / สเปกที่ไม่มีรายการเมลที่จับคู่ได้ (${num(catalogOnly.length)})</summary><div class="spp-table-wrap"><table><thead><tr><th>หนา / เกรด / ขนาด</th><th>Physical หลังโอน</th><th>Free</th><th>ราคาต่อหน่วย</th><th>สกุลเงิน</th><th>สถานะ</th></tr></thead><tbody>${catalogOnly.map(row=>rowMarkup(row,drafts.get(row.key),!enabled)).join('')}</tbody></table></div></details>`:'';
+    return notices.map(note=>`<p class="spp-mail-warning">${esc(note)}</p>`).join('')+main+other;
   }
   function reviewMarkup(rows,changes){
     const map=new Map(rows.map(row=>[row.key,row]));
@@ -77,12 +103,18 @@
     if(!host)return null;
     if(instances.has(host)){const instance=instances.get(host);instance.updateContext(options.context);return instance;}
     const service=options.service,doc=host.ownerDocument;
+    const mailMode=host.id==='stock-mail-prices';
     // This is the normal catalog editor: retained zero rows and already-priced
     // specs must stay visible. Missing-only views are an explicit user choice.
     let context=options.context||null,state={loaded:false,rows:[],canEdit:false},mode='all',working=false,message='',preview=null;
     const drafts=new Map();
     host.innerHTML=`<style>${css}</style><details class="ss-price-panel" data-stock-price-panel><summary>ตรวจ / แก้ราคาสต๊อก <small data-spp-coverage></small></summary><div class="spp-body"><p class="spp-help">ใช้ราคาสต๊อกที่บันทึกตามสเปก ไม่ใช่ราคาขายจริง · กรอกราคาได้ตามสิทธิ์เดิม · USD ใช้เรท ธปท. ที่ระบบอ่านยืนยัน</p><div data-spp-content></div><div class="spp-status" role="status" aria-live="polite" data-spp-status></div><div data-spp-review></div></div></details>`;
     const details=host.querySelector('[data-stock-price-panel]'),content=host.querySelector('[data-spp-content]'),status=host.querySelector('[data-spp-status]'),review=host.querySelector('[data-spp-review]');
+    if(mailMode){
+      details.querySelector('summary').firstChild.nodeValue='สต๊อกตามเมล · ราคาประเมินรายสเปก ';
+      details.querySelector('.spp-help').textContent='จำนวนตามเมลก่อนโอนสเปก · กรอกราคาต่อแผ่นหรือชิ้น เลือกสกุลเงิน แล้วกดตรวจราคาก่อนบันทึกตามสิทธิ์ของบัญชีหรือลิงก์ฝ่ายขาย · ใช้ประเมินสต๊อกและ Free ไม่ใช่ราคาขายหน้า 09';
+      details.open=true;
+    }
     function live(){state=service?.getState?.()||state;return state;}
     function sameContext(){return !context||!state.loaded||String(context.revision)===String(state.revision)&&context.reportDate===state.reportDate;}
     function rowsForCoverage(){return state.loaded&&sameContext()?state.rows:context?.savedCatalog?context.rows.map(row=>({...row,price:row.catalogPrice,currency:row.catalogCurrency})):null;}
@@ -112,6 +144,26 @@
     }
     function render(){
       updateCoverage();
+      if(mailMode){
+        const wasExtra=content.querySelector?.('[data-spp-extra]')?.open===true;
+        const seen=new Map(),snapshot=state.loaded&&sameContext()?state.rows:null;
+        // Parent quantities and catalog decoration are already verified against
+        // matching stock. Before the editor read, allow display but no writes.
+        for(const r of context?.rows||[]){
+          const key=[Number(r.t),String(r.grade),Math.min(Number(r.w),Number(r.l)),Math.max(Number(r.w),Number(r.l)),r.unit].join('|');
+          const price=context.savedCatalog&&positive(r.catalogPrice)?r.catalogPrice:null,currency=context.savedCatalog&&['THB','USD'].includes(r.catalogCurrency)?r.catalogCurrency:null;
+          const prev=seen.get(key);if(prev){prev.rawKeys.push(r.key);prev.qty+=r.qty;prev.freeQty+=r.freeQty;if(prev.price!==price||prev.currency!==currency){prev.price=null;prev.currency=null;prev.priceStatus='price-conflict';}}
+          else seen.set(key,{key,rawKeys:[r.key],t:r.t,w:r.w,l:r.l,unit:r.unit,grade:r.grade,qty:r.qty,freeQty:r.freeQty,price,currency,priceStatus:price===null?'missing-price':currency===null?'missing-currency':'saved-price'});
+        }
+        const list=snapshot||[...seen.values()],src=context?.mailPriceSource;
+        const renderer=doc.defaultView?.AAFStockMailPriceRows?.renderCells;
+        // A scoped Sales04 link may have the existing price-only permission;
+        // never infer that permission (or an annotation grant) from its route.
+        const readOnly=state.loaded&&state.canEdit!==true;
+        content.innerHTML=`<div class="spp-toolbar"><b>รายงาน ${esc(src?.reportDate||context?.reportDate||'รอวันที่')}</b><label>แสดง <select data-spp-mode><option value="all"${mode==='all'?' selected':''}>ทุกรายการ</option><option value="missing"${mode==='missing'?' selected':''}>ขาดราคาและมียอด</option><option value="unpriced"${mode==='unpriced'?' selected':''}>ราคายังไม่ครบ</option></select></label><button type="button" data-spp-load>อ่านราคาล่าสุด</button>${readOnly?'':`<button type="button" data-spp-stage>ตรวจราคาก่อนบันทึก</button><button type="button" data-spp-discard hidden>ยกเลิกร่างราคา</button>`}</div>`+(typeof renderer==='function'?mailMarkup(src,list,mode,drafts,enabled(),renderer,context,readOnly):'<p>ยังอ่านตารางเมลไม่ได้ · ไม่ใช้ยอด Physical หลังโอนแทน</p>');
+        if(wasExtra&&content.querySelector?.('[data-spp-extra]'))content.querySelector('[data-spp-extra]').open=true;
+        review.innerHTML=preview?reviewMarkup(state.rows,preview):'';actions();return;
+      }
       if(!state.loaded){content.innerHTML='<button type="button" data-spp-load>อ่านราคาล่าสุด</button>';actions();return;}
       const c=coverage(state.rows),rows=visibleRows(state.rows,mode);
       content.innerHTML=`<div class="spp-toolbar"><label>แสดง <select data-spp-mode><option value="all" ${mode==='all'?'selected':''}>ทุกสเปก (${num(state.rows.length)})</option><option value="missing" ${mode==='missing'?'selected':''}>ขาดราคาและมียอด (${num(c.active)})</option><option value="unpriced" ${mode==='unpriced'?'selected':''}>ยังไม่มีราคาทั้งหมด (${num(c.all)})</option></select></label><button type="button" data-spp-load>อ่านราคาล่าสุด</button><button type="button" data-spp-stage>ตรวจราคาก่อนบันทึก</button><button type="button" data-spp-discard hidden>ยกเลิกร่างราคา</button></div>${rows.length?`<div class="spp-table-wrap"><table><thead><tr><th>หนา / เกรด / ขนาด</th><th>สต๊อก</th><th>Free</th><th>ราคาสต๊อก / หน่วย</th><th>สกุลเงิน</th><th>สถานะราคา</th></tr></thead><tbody>${rows.map(row=>rowMarkup(row,drafts.get(row.key),!enabled())).join('')}</tbody></table></div>`:'<p class="spp-empty">ไม่มีรายการในกลุ่มนี้ · เลือกทุกสเปกเพื่อแก้ราคาที่บันทึกไว้</p>'}`;
@@ -155,8 +207,11 @@
     });
     const unload=event=>{if(drafts.size||working){event.preventDefault();event.returnValue='';}};
     doc?.defaultView?.addEventListener?.('beforeunload',unload);
-    const api={updateContext(value){if(value)context=value;updateCoverage();actions();},hasDraft:()=>drafts.size>0,isBusy:()=>working,load,destroy(){doc?.defaultView?.removeEventListener?.('beforeunload',unload);instances.delete(host);}};
+    const api={updateContext(value){const old=context;if(value)context=value;
+      const changed=String(old?.revision)!==String(context?.revision)||old?.reportDate!==context?.reportDate||old?.savedCatalog?.catalogRevision!==context?.savedCatalog?.catalogRevision||old?.mailPriceSource?.status!==context?.mailPriceSource?.status;
+      if(mailMode&&changed){preview=null;render();}else{updateCoverage();actions();}
+    },hasDraft:()=>drafts.size>0,isBusy:()=>working,load,destroy(){doc?.defaultView?.removeEventListener?.('beforeunload',unload);instances.delete(host);}};
     instances.set(host,api);render();return api;
   }
-  return {mount,coverage,missingDetails,visibleRows,changesFor,rowMarkup,reviewMarkup};
+  return {mount,coverage,missingDetails,visibleRows,changesFor,rowMarkup,reviewMarkup,mailMarkup};
 });

@@ -292,6 +292,22 @@ const archived=()=>({ok:true,readOnly:true,revision:1,stockReportDate:'2026-01-0
   readModel:{kind:'dated-order-review',historical:true,selectedMonth:'2025-12',sourceCapturedAt:'2025-12-20T00:00:00Z',sourceIsLive:false,queueApplied:false,warning:'Synthetic dated snapshot, not a month-end close'}});
 const monthReport=()=>({...report(),availableMonths:['2026-01','2025-12']});
 const finishRead=()=>new Promise(resolve=>setImmediate(resolve));
+test('Sales04 category jumps use only the already mounted authenticated and identical selected-month report',async()=>{
+  const h=browser(),b=binding(),src=b.currentMonthSold.source,card={orderHeaderMonth:'2026-01',sourceChecksum:src.checksum,sourceCapturedAt:src.capturedAt};
+  h.api.setAccess(b);h.responses.push(monthReport());const slot=new Node();await h.api.attach(slot);slot.children[0].isConnected=true;
+  const hits=[];
+  const dest=()=>({open:false,querySelector:s=>s==='summary'?{focus(){}}:null,scrollIntoView(){hits.push(this);}});
+  const waiting=dest(),confirmed=dest(),nego=dest();confirmed.querySelector=s=>s==='details[data-sales-subset="waiting"]'?waiting:null;
+  const mounted=h.mounted[0],dashboard={querySelector:s=>({'[data-sales-captured-at]':{},'details[data-sales-group="confirmed"]':confirmed,'details[data-sales-group="negotiation"]':nego})[s]};
+  mounted.host.shadowRoot={getElementById:id=>id==='month-dashboard'?dashboard:null};
+  const count=h.calls.length;
+  assert.deepEqual(h.api.openSales04Group('sold',card),{ok:true});assert(confirmed.open&&waiting.open&&!nego.open);
+  assert.deepEqual(h.api.openSales04Group('reserved',card),{ok:true});assert(nego.open);assert.deepEqual(hits,[waiting,nego]);
+  for(const change of [{orderHeaderMonth:'2025-12'},{sourceCapturedAt:'2026-01-03'},{sourceChecksum:'sha256:'+'e'.repeat(64)}])assert.equal(h.api.openSales04Group('sold',{...card,...change}).ok,false);
+  mounted.v.dirty=true;assert.equal(h.api.openSales04Group('sold',card).ok,false);assert.equal(mounted.v.dirty,true);
+  mounted.v.dirty=false;h.setToken('session-changed');assert.equal(h.api.openSales04Group('sold',card).ok,false);
+  assert.equal(h.calls.length,count,'no requests when navigating');assert.deepEqual(hits,[waiting,nego]);
+});
 test('explicit month selection is GET-only, uses the exact archive and leaves current cards unchanged',async()=>{
   const h=browser();h.api.setAccess(binding());h.responses.push(monthReport());await h.api.attach(new Node());
   const select=h.created.find(n=>n.id==='stock-review-month');assert.equal(select.value,'2026-01');assert.deepEqual(select.children.map(n=>n.value),['2026-01','2025-12']);

@@ -72,12 +72,12 @@ test('all four daily-report cards initially show an overview with accessible, in
   const report=summary(),m=model(),before=JSON.stringify({report,m});
   const html=api.renderKpis(report,m);
   assert.equal((html.match(/data-stock-card="/g)||[]).length,4);
-  assert.equal((html.match(/data-stock-card-toggle="/g)||[]).length,4);
+  assert.equal((html.match(/data-stock-card-toggle="/g)||[]).length,3);
   for(const id of ids){
-    const c=card(html,id),toggle=element(c,`data-stock-card-toggle="${id}"`),body=details(html,id),headline=overview(html,id);
+    const c=card(html,id),toggle=element(c,`data-stock-card-${id==='physical'?'navigate':'toggle'}="${id}"`),body=details(html,id),headline=overview(html,id);
     assert.match(toggle,/<button\b[^>]*type="button"/);
-    assert.match(toggle,/aria-expanded="false"/);
-    assert.match(toggle,new RegExp(`aria-controls="ss-card-details-${id}"`));
+    if(id==='physical')assert.match(toggle,/data-stock-card-navigate="physical"/);
+    else {assert.match(toggle,/aria-expanded="false"/);assert.match(toggle,new RegExp(`aria-controls="ss-card-details-${id}"`));}
     assert.match(body,/^<[^>]*\bhidden(?:\s|>|=)/);
     assert.match(body,/class="ss-card-detail-content"/);
     assert.doesNotMatch(headline,/^<[^>]*\bhidden(?:\s|>|=)/);
@@ -178,8 +178,8 @@ test('stock price gaps remain visible in a compact summary while editors and pro
   const html=api.renderKpis(report,model()),compact=overview(html,'free'),full=details(html,'free');
   assert.match(visibleText(compact),/ไม่ครบ|เฉพาะ|ไม่มีราคา|รอราคา/);
   assert.doesNotMatch(compact,/data-stock-gap-price|data-stock-gap-save/,'inline editing belongs in expanded details');
-  assert.match(full,/data-stock-gap-price="2\.5\|F\|610\|1220\|sheet"/);
-  assert.match(full,/data-stock-gap-save/);
+  assert.match(full,/href="#stock-mail-prices"/);
+  assert.doesNotMatch(full,/data-stock-gap-price|data-stock-gap-save/);
   assert.match(details(html,'sold'),/ss-production-details/);
   assert.match(visibleText(details(html,'sold')),/22 แผ่น/);
 });
@@ -226,6 +226,14 @@ test('report provides explicit overview/full-detail controls without removing th
   assert.match(source,/\[hidden\]/,'CSS must honor hidden rather than grid/display overriding it');
 });
 
+test('physical detail navigates to the one mail table, not a second price source or an editor action',async()=>{
+  const actions=[],details={tagName:'DETAILS',open:false},target={parentElement:details,tagName:'SECTION',closest:()=>null,setAttribute(){},focus(){actions.push('focus');},scrollIntoView(){actions.push('scroll');}};
+  const root={addEventListener(name,fn){if(name==='click')actions.push(fn);},querySelector:()=>null};
+  const card={querySelector:()=>null},button={dataset:{stockCardNavigate:'physical'},closest(s){return s==='[data-stock-card-navigate]'?button:s==='[data-stock-card]'?card:null;}};
+  vm.runInNewContext(source,{window:{},document:{getElementById:id=>id==='stock-mail-prices'?target:id==='stock-summary'?root:null,createElement:()=>({}),head:{append(){}}},fetch(){throw Error('unexpected network');}});
+  for(const fn of actions.filter(x=>typeof x==='function'))await fn({target:button});
+  assert.equal(details.open,true);assert.deepEqual(actions.filter(x=>typeof x==='string'),['focus','scroll']);
+});
 test('per-card and all-card controls change only presentation and preserve expansion across a refreshed render',async()=>{
   const listeners=new Map(),cards=[],draft={value:'23.50',currency:'THB'};
   let writes=0;

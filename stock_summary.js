@@ -48,6 +48,7 @@
     const fresh=root?.querySelector('[data-stock-price-panel-host]');
     if(fresh&&retained.panel)fresh.replaceWith(retained.panel);
     const panel=root?.querySelector('[data-stock-price-panel-host]');
+    if(panel?.id==='stock-mail-prices'){panel.hidden=false;panel.inert=false;}
     window.AAFStockPricePanel?.mount?.(panel,{service:window.AAFStockPriceEditor,context:latest,onSaved:()=>{
       if(window.AAFOrderReview?.isDirty?.()||window.AAFOrderReview?.isSaving?.()||window.AAFSalesPreview?.isDirty?.()||window.AAFSalesPreview?.isSaving?.())return false;
       // Use the existing guarded read-only refresh; it does not import mail,
@@ -232,6 +233,9 @@
     m.currentAllocation=window.AAFOrderHeader?.currentAllocationView(data.currentAllocation,currentWarehouse(m),currentMonthSold)||null;
     m.productionLoading=data.currentAllocation?.productionLoading||null;
     m.snapshotChecksum=data.report.checksum??null;
+    // Source quantities are the signed Aging base, not sellable or manually
+    // adjusted Physical. Give the projector the unsorted response and native ordinals.
+    m.mailPriceSource=window.AAFStockMailPriceRows?.build(data)??{status:'unavailable',rows:[],reason:'ยังโหลดรายการจากเมล Aging ไม่ครบ'};
     m.savedProductionCustomers=data.savedProductionCustomers??null;
     // Separate immutable display projection. Raw Aging above remains on the
     // mail's original specifications; follow only the server's saved move graph.
@@ -543,13 +547,8 @@ return `<tbody><tr data-thickness-parent="${esc(k)}"><th scope="row"><button typ
   function priceCoverage(b,group=''){
     if(!b)return '';
     const specs=b.unpricedSpecs||[],fx=b.coverage?.missingFxSpecCount||0;
-    if(window.AAFSalesPreview?.isReadOnly?.()===true&&specs.length)return `<details class="ss-price-gaps"><summary>ยังไม่มีราคา ${specs.length} สเปก${fx?' · ขาดเรท '+fx+' สเปก':''}</summary>${specs.map(r=>`<div class="ss-gap-spec"><span>${esc(thicknessLabel(r.t)+' '+r.grade+' · '+number(r.w)+' × '+number(r.l))}</span><b>${number(r.qty)} ${r.unit==='strip'?'ชิ้น':'แผ่น'}</b></div>`).join('')}<small>รอเจ้าของบันทึกราคา · ยังไม่รวมรายการนี้ในมูลค่า</small></details>`;
     if(!specs.length&&!fx)return b.coverage?.complete?'<small>ราคาครบทุกสเปกในกลุ่มนี้</small>':'<small>มูลค่ายังไม่ครบ · ไม่ตีรายการที่ไม่มีราคาเป็นศูนย์</small>';
-    return `<details class="ss-price-gaps" data-stock-gap-group="${esc(group)}"><summary>ยังไม่มีราคา ${specs.length} สเปก${fx?' · ขาดเรท '+fx+' สเปก':''}</summary>${specs.map(r=>{
-      const key=r.key||[r.t,r.grade,r.w,r.l,r.unit].join('|'),unit=r.unit==='strip'?'ชิ้น':'แผ่น';
-      const label=thicknessLabel(r.t)+' '+r.grade+' · '+number(r.w)+' × '+number(r.l);
-      return `<div class="ss-gap-editor" data-stock-price-row="${esc(key)}"><div class="ss-gap-spec"><span>${esc(label)}</span><b>${number(r.qty)} ${unit}</b></div><label><span>ราคาต่อ${unit}</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="ใส่ราคา" data-stock-gap-price="${esc(key)}" aria-label="ราคา ${esc(label)} ต่อ${unit}" disabled></label><label><span>สกุลเงิน</span><select data-stock-gap-currency="${esc(key)}" aria-label="สกุลเงิน ${esc(label)}" disabled><option value="THB">บาท</option><option value="USD">USD</option></select></label></div>`;
-    }).join('')}${specs.length?'<div class="ss-gap-actions"><button type="button" data-stock-gap-save disabled>เซฟราคาและหมายเหตุทั้งหมด</button><span data-stock-gap-status role="status">รอเชื่อมชุดราคาหัวข้อ 02</span></div><small>กรอกครั้งเดียว ใช้ราคาประเมินสต๊อกชุดเดียวกันทุกกล่อง · ยอดสรุปเปลี่ยนหลังเซฟสำเร็จ</small>':'<small>ยังไม่รวมในมูลค่า · รออัตราแลกเปลี่ยน</small>'}</details>`;
+    return `<details class="ss-price-gaps" data-stock-gap-group="${esc(group)}"><summary>ยังไม่มีราคา ${specs.length} สเปก${fx?' · ขาดเรท '+fx+' สเปก':''}</summary>${specs.map(r=>`<div><span>${esc(thicknessLabel(r.t)+' '+r.grade+' · '+number(r.w)+' × '+number(r.l))}</span><b>${number(r.qty)} ${r.unit==='strip'?'ชิ้น':'แผ่น'}</b></div>`).join('')}${specs.length?'<a href="#stock-mail-prices">ดูตารางราคาประเมินท้ายหน้า</a>':''}</details>`;
   }
   function soldLoadingBreakdown(summary){
     const sold=summary?.sold,p=summary?.partition;
@@ -702,14 +701,33 @@ return `<tbody><tr data-thickness-parent="${esc(k)}"><th scope="row"><button typ
   }
   function cardShell(id,label,note,b,summary,m,details,attributes=''){
     const open=expandedCards.has(id);
-    return `<div class="ss-kpi ss-kpi-${id}" data-stock-card="${id}"${attributes}><div class="ss-card-overview-wrap"${open?' hidden':''}>${renderCardOverview(id,label,note,b,summary,m)}</div><button type="button" class="ss-card-toggle" data-stock-card-toggle="${id}" aria-expanded="${open}" aria-controls="ss-card-details-${id}" data-html2canvas-ignore>${open?'ซ่อนรายละเอียด':'ดูรายละเอียด'} · ${esc(label)}</button><div class="ss-card-detail-content" id="ss-card-details-${id}"${open?'':' hidden'}>${details}</div></div>`;
+    return `<div class="ss-kpi ss-kpi-${id}" data-stock-card="${id}"${attributes}><div class="ss-card-overview-wrap"${open?' hidden':''}>${renderCardOverview(id,label,note,b,summary,m)}</div>${id==='physical'?'<button type="button" class="ss-card-toggle" data-stock-card-navigate="physical" data-html2canvas-ignore>ดูรายละเอียดสต๊อกจริงจากเมลและราคา</button>':`<button type="button" class="ss-card-toggle" data-stock-card-toggle="${id}" aria-expanded="${open}" aria-controls="ss-card-details-${id}" data-html2canvas-ignore>${open?'ซ่อนรายละเอียด':'ดูรายละเอียด'} · ${esc(label)}</button>`}<div class="ss-card-detail-content" id="ss-card-details-${id}"${open?'':' hidden'}>${details}</div></div>`;
   }
   function setCardView(card,open){
     const button=card.querySelector('[data-stock-card-toggle]'),content=card.querySelector('.ss-card-detail-content'),overview=card.querySelector('.ss-card-overview-wrap');
-    if(!button||!content||!overview)return;
-    button.setAttribute('aria-expanded',String(open));button.textContent=button.textContent.replace(/^(ดู|ซ่อน)รายละเอียด/,open?'ซ่อนรายละเอียด':'ดูรายละเอียด');content.hidden=!open;overview.hidden=open;
+    if(!content||!overview)return;
+    if(button){button.setAttribute('aria-expanded',String(open));button.textContent=button.textContent.replace(/^(ดู|ซ่อน)รายละเอียด/,open?'ซ่อนรายละเอียด':'ดูรายละเอียด');}
+    content.hidden=!open;overview.hidden=open;
   }
   function overviewClick(event){
+    const link=event.target.closest?.('[data-stock-card-navigate]');
+    if(link){
+      const card=link.closest('[data-stock-card]'),kind=link.dataset.stockCardNavigate;
+      let message='';
+      if(kind==='physical'){
+        const target=document.getElementById('stock-mail-prices');
+        if(target&&!target.closest('[hidden]')){
+          for(let p=target;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+          target.setAttribute('tabindex','-1');target.focus({preventScroll:true});
+          target.scrollIntoView({block:'start',inline:'nearest',behavior:'auto'});
+        }else message='ยังไม่มีตารางสต๊อกจากเมลในมุมมองนี้';
+      }else if(kind==='sold'||kind==='reserved'){
+        let result=null;link.dispatchEvent(new CustomEvent('aaf-stock-sales-view-request',{bubbles:true,detail:{receive:value=>{result=value;}}}));
+        if(!result?.ok)message=result?.message||'หน้าประชุมขายใช้ได้เฉพาะบัญชีที่ยืนยันสิทธิ์ · ไม่ได้เปิดข้อมูลอื่นแทน';
+      }
+      if(card){let status=card.querySelector('[data-card-nav-status]');if(!status&&message){status=document.createElement('small');status.dataset.cardNavStatus='';status.setAttribute('role','status');status.className='ss-overview-warning';link.after(status);}if(status){status.textContent=message;status.hidden=!message;}}
+      return;
+    }
     thicknessClick(event);
     const gradeSummary=event.target.closest?.('details.ss-physical-grade-detail > summary');
     if(gradeSummary){
@@ -951,7 +969,6 @@ return `<tbody><tr data-thickness-parent="${esc(k)}"><th scope="row"><button typ
       <div class="ss-content"><div class="ss-context"><span>ข้อมูลส่วนกลางล่าสุด <b>${esc(when(m.updatedAt))}</b></span><span hidden data-internal-metadata>เวลาไทย (UTC+7) · ภาพรวมทั้งชุด ไม่ใช้ตัวกรองในหน้าสต๊อก</span></div>
       <p class="ss-sales-summary-source" role="status" hidden>${esc(window.AAFOrderHeader?overviewSourceText(m):summarySourceText(m.salesSummary,m))}</p>
       ${dailyOverviewHTML(m)}
-      <div data-stock-price-panel-host data-html2canvas-ignore></div>
       <div data-stock-readiness-slot hidden>${readinessHTML(m)}</div>
       <div class="ss-section-title"><span>01</span><h3>ภาพรวมแยกเกรดและความหนา · ทั้งคลัง</h3></div>
       ${window.AAFOrderHeader?.renderWarehouseBasis?.(currentWarehouse(m))||'<section class="ss-data-basis" data-saved-reservations-basis><strong>จองค้างทุกเดือน · บัญชีที่บันทึก</strong><span>แยกจากยอดขายเดือนนี้ · รอยืนยันวันที่ฐานจอง</span></section>'}
@@ -1464,7 +1481,7 @@ return `<tbody><tr data-thickness-parent="${esc(k)}"><th scope="row"><button typ
     [data-aaf-stock-summary].ss-overview-export .ss-overview-actions,[data-aaf-stock-summary].ss-export .ss-card-toggle{display:none}
     @media(max-width:650px){[data-aaf-stock-summary]:not(.ss-export) .ss-daily-overview .ss-kpis{grid-template-columns:1fr}[data-aaf-stock-summary]:not(.ss-export) .ss-card-detail-content{grid-template-columns:1fr}}
   `;document.head.append(style);
-  function showError(message){orderHeader=null;currentSalesGroups=null;orderHeaderError='รอโหลดรายงานเดือนที่ตรวจครบใหม่';latest=null;announceWarehouseChange();if(!root)return;window.AAFStockHeroToolbar?.fallback(root);const n=root.querySelector('.ss-status')||root;n.textContent=message;n.classList.add('ss-error');root.querySelectorAll('.ss-download,.cash-download,.ss-overview-download').forEach(b=>b.disabled=true);root.querySelector('.ss-sheet')?.remove();root.querySelector('.cash-sheet')?.remove();}
+  function showError(message){orderHeader=null;currentSalesGroups=null;orderHeaderError='รอโหลดรายงานเดือนที่ตรวจครบใหม่';latest=null;announceWarehouseChange();if(!root)return;const mailHost=root.querySelector('#stock-mail-prices');if(mailHost){mailHost.hidden=true;mailHost.inert=true;}window.AAFStockHeroToolbar?.fallback(root);const n=root.querySelector('.ss-status')||root;n.textContent=message;n.classList.add('ss-error');root.querySelectorAll('.ss-download,.cash-download,.ss-overview-download').forEach(b=>b.disabled=true);root.querySelector('.ss-sheet')?.remove();root.querySelector('.cash-sheet')?.remove();}
   function announceWarehouseChange(){
     if(typeof document.dispatchEvent==='function'&&typeof window.CustomEvent==='function')document.dispatchEvent(new window.CustomEvent('aaf-warehouse-table-updated'));
   }
@@ -1488,7 +1505,7 @@ return `<tbody><tr data-thickness-parent="${esc(k)}"><th scope="row"><button typ
     const selection=focused&&typeof focused.selectionStart==='number'?{start:focused.selectionStart,end:focused.selectionEnd}:null;
     preview?.remove();orderPreview?.remove();
     window.AAFStockHeroToolbar?.retain(root);
-    root.innerHTML=`<div class="ss-tools ss-report-intro"><div><h2>สรุปสต๊อกสำหรับส่งรายงาน</h2><p>รายงานยาวครบทุกแถว • ข้อมูลอ่านอย่างเดียว ไม่เปลี่ยนข้อมูลสต๊อก</p><a href="#stock-cash">ดูสต๊อกและเงิน ↓</a></div><button type="button" class="ss-download" ${exporting?'disabled':''}>ดาวน์โหลดภาพยาว PNG</button></div><p class="ss-status" role="status">ภาพรวมจากข้อมูลส่วนกลางที่โหลดล่าสุด — ใช้เฉพาะค่าที่บันทึกสำเร็จจากหน้าสต๊อก</p>${html(m)}${m.cash?`<div class="ss-tools" style="margin-top:28px"><h2>กล่องสต๊อกและเงิน</h2><button type="button" class="cash-download" ${exporting?'disabled':''}>ดาวน์โหลดกล่องสต๊อกและเงิน PNG</button></div>${window.AAFStockCash.render(m.cash)}`:m.cashError?`<p class="ss-error">ยังแสดงกล่องเงินไม่ได้: ${esc(m.cashError)}</p>`:''}`;
+    root.innerHTML=`<div class="ss-tools ss-report-intro"><div><h2>สรุปสต๊อกสำหรับส่งรายงาน</h2><p>รายงานยาวครบทุกแถว • ข้อมูลอ่านอย่างเดียว ไม่เปลี่ยนข้อมูลสต๊อก</p><a href="#stock-cash">ดูสต๊อกและเงิน ↓</a></div><button type="button" class="ss-download" ${exporting?'disabled':''}>ดาวน์โหลดภาพยาว PNG</button></div><p class="ss-status" role="status">ภาพรวมจากข้อมูลส่วนกลางที่โหลดล่าสุด — ใช้เฉพาะค่าที่บันทึกสำเร็จจากหน้าสต๊อก</p>${html(m)}${m.cash?`<div class="ss-tools" style="margin-top:28px"><h2>กล่องสต๊อกและเงิน</h2><button type="button" class="cash-download" ${exporting?'disabled':''}>ดาวน์โหลดกล่องสต๊อกและเงิน PNG</button></div>${window.AAFStockCash.render(m.cash)}`:m.cashError?`<p class="ss-error">ยังแสดงกล่องเงินไม่ได้: ${esc(m.cashError)}</p>`:''}<section id="stock-mail-prices" tabindex="-1" aria-label="สต๊อกจากเมล Aging และราคาประเมิน" data-stock-price-panel-host data-html2canvas-ignore></section>`;
     window.AAFStockHeroToolbar?.restore(root);
     root.querySelector('.ss-download').addEventListener('click',()=>download());root.querySelector('.cash-download')?.addEventListener('click',()=>download('cash'));
     restorePhysicalGrades(root);

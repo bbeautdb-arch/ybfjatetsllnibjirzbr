@@ -21,6 +21,34 @@ class Element extends Events {
  remove(){if(this.parent)this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null;}
 }
 const find=(root,predicate)=>predicate(root)?root:root.children.map(n=>find(n,predicate)).find(Boolean);
+function navFixture(h){
+ const state={current:'all',month:'2027-01',hash:'a',dirty:false,filtered:false,hasSection:true,visible:true,scrolled:'',clicks:0};
+ const child=new Events(),frame=h.frame(),stamp='2027-01-05T00:15:00Z';
+ const section=k=>({querySelector:()=>({setAttribute(){},focus(){},scrollIntoView(){state.scrolled=k;}})});
+ child.getElementById=id=>({value:id==='search'?(state.filtered?'user query':''):'all'});
+ child.querySelector=s=>{
+   if(s.startsWith('#category-tabs')){const k=s.includes('"waiting"')?'waiting':'negotiation';return {getAttribute:()=>String(state.current===k),click(){state.current=k;state.clicks++;}};}
+   if(s.startsWith('#results'))return state.hasSection?section(s.includes('"waiting"')?'waiting':'negotiation'):null;
+   return s.startsWith('.is-dirty')&&state.dirty?{}:null;
+ };
+ const rows=[{}],p=()=>({available:state.visible,month:state.month,proof:{source:{mode:'live',connectorVerified:true,capturedAt:stamp},projectionChecksum:state.hash},groups:{confirmed:{vessel:{rows}},negotiation:{rows}}});
+ frame.contentWindow={location:{origin:h.win.location.origin},document:child,AAFSalesDashboard:{getMonth:()=>state.month,isAAFVerified:()=>true,getStockCardProjection:p}};
+ const click=kind=>{const card={dataset:{stockCard:kind,orderHeaderMonth:'2027-01',sourceCapturedAt:stamp,projectionChecksum:'a'}},button={dataset:{stockCardNavigate:kind},closest:()=>card};h.stock.contains=n=>n===button;let result;h.doc.fire('aaf-stock-sales-view-request',{target:button,detail:{receive:v=>{result=v;}}});return result;};
+ return {state,click,frame};
+}
+test('verified current card selects the native vessel or negotiation tab and scrolls to its actual section without refreshing',async()=>{
+ const h=harness();h.win.location.origin='https://synthetic.example';h.app.start();await h.answer();const n=navFixture(h),frame=n.frame;
+ assert.equal(n.click('sold').ok,true);assert.equal(n.state.scrolled,'waiting');
+ assert.equal(n.click('reserved').ok,true);assert.equal(n.state.scrolled,'negotiation');
+ assert.equal(n.click('reserved').ok,true);assert.equal(n.state.clicks,2);assert.equal(h.frame(),frame);assert.equal(h.requests.length,1);assert.equal(h.stock.draft,'untouched-owner-draft');h.app.destroy();
+});
+test('do not switch a historical selection, dirty draft, stale projection, filtered-away group, hidden/data-less or unauthorized frame',async()=>{
+ const h=harness();h.win.location.origin='https://synthetic.example';h.app.start();await h.answer();const n=navFixture(h);
+ for(const changes of [{month:'2026-12'},{dirty:true},{hash:'changed'},{filtered:true,hasSection:false},{visible:false}]){
+   Object.assign(n.state,changes);assert.equal(n.click('sold').ok,false);assert.equal(n.state.clicks,0);assert.equal(n.state.scrolled,'');Object.assign(n.state,{month:'2027-01',dirty:false,hash:'a',filtered:false,hasSection:true,visible:true});
+ }
+ h.setShared(true);assert.equal(n.click('sold').ok,false);assert.equal(n.state.clicks,0);assert.equal(h.requests.length,1);h.app.destroy();
+});
 function harness({user={username:'admin',role:'admin'},shared=false,search='',accessMissing=false}={}){
  const win=new Events(),doc=new Events();doc.head=new Element('head');doc.body=new Element('body');doc.hidden=false;doc.createElement=tag=>new Element(tag);doc.getElementById=id=>find(doc.body,n=>n.id===id)||find(doc.head,n=>n.id===id);
  const downloads=new Element('div');downloads.id='stock-report-downloads';const stock=new Element('section');stock.id='stock-summary';stock.draft='untouched-owner-draft';doc.body.append(downloads,stock);

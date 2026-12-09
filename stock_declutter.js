@@ -36,7 +36,7 @@
     if(button.getAttribute('aria-pressed')!==String(legacyShown))button.setAttribute('aria-pressed',String(legacyShown));
   }
   function movePrice(menu,root){
-    const panel=getPriceHost(root);if(!panel||panel.parentNode===menu)return;
+    const panel=getPriceHost(root);if(!panel||panel.id==='stock-mail-prices'||panel.parentNode===menu)return;
     const active=doc.activeElement,focused=panel.contains(active)?active:null;
     // Moving an actively edited field into a closed menu would hide the draft
     // and steal the caret. Wait for normal focus-out rather than opening it.

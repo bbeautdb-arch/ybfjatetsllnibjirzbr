@@ -317,8 +317,31 @@
       freeSurface=slot;
       view?.attachFreeSurface?.(slot,access?{revision:access.revision,reportDate:access.reportDate}:null);
     }
+    // Sales 04 can reveal only what its *own existing authorized monthly view*
+    // has already rendered. Do not request/copy private Page09 data, change
+    // months, clear filters or discard a note/catalog draft.
+    function openSales04Group(kind,card){
+      const no=message=>({ok:false,message});
+      if(!['sold','reserved'].includes(kind)||!access||!auth||token()!==auth||failed||loading||needsLoad||!host?.isConnected||!body?.shadowRoot||body.hidden||body.inert)
+        return no('ยังไม่มีชุดรายการขายที่ยืนยันสำหรับลิงก์นี้ · ดูคลังและ Aging ได้ตามรายงาน');
+      if(selectedMonth!==currentBangkokMonth(now())||card?.orderHeaderMonth!==selectedMonth)
+        return no('เดือนที่เปิดไม่ตรงกับกล่องขายเดือนนี้ · ไม่เปลี่ยนเดือนหรือร่างของคุณ');
+      const rm=response?.readModel,source=rm?.source;
+      if(response?.selectedMonth!==selectedMonth||response.revision!==access.revision||response.stockReportDate!==access.reportDate||
+        rm?.kind!=='current-month-order-review'||!['verified','verified-sales-only'].includes(rm.status)||rm.sourceIsLive!==false||
+        !expected?.source||!equal(source,expected.source)||!source?.checksum||source.checksum!==card.sourceChecksum||source.capturedAt!==card.sourceCapturedAt)
+        return no('ข้อมูลรายการขายกับกล่องนี้ยังยืนยันว่าเป็นชุดเดียวกันไม่ได้ · ไม่แสดงรายชื่อชุดเก่าแทน');
+      const dashboard=body.shadowRoot.getElementById('month-dashboard');
+      const group=dashboard?.querySelector(kind==='sold'?'details[data-sales-group="confirmed"]':'details[data-sales-group="negotiation"]');
+      const dest=kind==='sold'?group?.querySelector('details[data-sales-subset="waiting"]'):group;
+      if(!dest||!group||!dashboard?.querySelector('[data-sales-captured-at]')||view?.hasDirty?.()||notes.isBusy()||notes.isUncertain())
+        return no('ยังเปิดรายละเอียดไม่ได้ · ตรวจเดือนและร่างที่ค้างไว้ ข้อมูลเดิมไม่เปลี่ยน');
+      group.open=true;dest.open=true;
+      dest.querySelector('summary')?.focus({preventScroll:true});dest.scrollIntoView({block:'start',inline:'nearest'});
+      return {ok:true};
+    }
     win.addEventListener('beforeunload',event=>{if(view?.hasDirty?.()||notes.isBusy()||notes.isUncertain()){event.preventDefault();event.returnValue='';}});
-    return {setAccess,attach,attachFreeSurface,invalidate,selectMonth,syncCurrentSource,checkCurrentMonth,setRefreshHandler:fn=>{refreshHandler=typeof fn==='function'?fn:null;},isDirty:()=>!!view?.hasDirty?.(),isSaving:()=>notes.isBusy()||notes.isUncertain()};
+    return {setAccess,attach,attachFreeSurface,invalidate,selectMonth,syncCurrentSource,checkCurrentMonth,openSales04Group,setRefreshHandler:fn=>{refreshHandler=typeof fn==='function'?fn:null;},isDirty:()=>!!view?.hasDirty?.(),isSaving:()=>notes.isBusy()||notes.isUncertain()};
   }
   return {createNotesService,createAnnotationUnlockService,verifiedWrite,boot,currentBangkokMonth,archivedReviewValid};
 });

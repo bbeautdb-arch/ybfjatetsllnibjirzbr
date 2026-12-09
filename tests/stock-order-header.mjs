@@ -64,7 +64,7 @@ test('missing prices are unknown, not zero sale values; missing stock valuation 
 });
 test('render escapes pending evidence text, keeps four cards and does not expose dated receipts in current cards',()=>{
   const r=fixture(),m=api.build(r,{stale:true}),html=api.render(m,new Set(),m,undefined,undefined,{version:1,status:'pending',month:api.currentBangkokMonth(),reason:'<script>bad()</script>'});
-  assert.equal((html.match(/data-stock-card="/g)||[]).length,4);assert.equal((html.match(/aria-expanded="false"/g)||[]).length,2,'pending current-month cards must not expand dated receipts');
+  assert.equal((html.match(/data-stock-card="/g)||[]).length,4);assert.equal((html.match(/aria-expanded="false"/g)||[]).length,1,'pending current-month cards must not expand dated receipts');
   assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>bad|ชุดตรวจย้อนหลัง/);assert.match(html,/Free นี้ยังเป็นยอดที่บันทึกไว้/);
 });
 test('legacy summary callbacks cannot replace new monthly header; clear never falls back to old sales',()=>{

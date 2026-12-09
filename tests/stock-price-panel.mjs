@@ -66,7 +66,9 @@ test('summary retains panel DOM and blocks automatic refresh while annotation dr
   context.window.AAFOrderReview.isDirty=()=>false;assert.equal(mountOptions.onSaved(),true);assert.equal(clicks,1);
 });
 test('panel is in summary but excluded from exported reports and retained on full repaint',()=>{
-  assert.match(summary,/\$\{dailyOverviewHTML\(m\)\}\s*<div data-stock-price-panel-host data-html2canvas-ignore>/);
+  assert.equal((summary.match(/<section id="stock-mail-prices"/g)||[]).length,1);
+  assert.match(summary,/<section id="stock-mail-prices"[^>]*data-stock-price-panel-host data-html2canvas-ignore><\/section>`;/);
+  assert.ok(summary.indexOf('<section id="stock-mail-prices"')>summary.indexOf('${html(m)}'));
   const body=summary.slice(summary.indexOf('  function update(data,calculate){'),summary.indexOf('  async function loadCanvas('));
   assert.match(body,/const priceSurface=retainPriceSurface\(\)/);assert.match(body,/restorePriceSurface\(priceSurface\)/);
 });

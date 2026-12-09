@@ -87,6 +87,7 @@
     if (links && links.parentNode !== management) management.append(links);
     const context = root.querySelector('.ss-content > .ss-context');
     if (context) toolbar.querySelector('.stock-hero-updated').append(context);
+    win.AAFSales04Workspace?.restore(root);
     restoreFocus();
   }
   function fallback(root) {
@@ -108,6 +109,15 @@
     style.setAttribute('data-stock-hero-style', '');
     style.textContent = `
       #stock-summary .ss-hero[data-stock-hero-unified]{flex-wrap:wrap}
+      #stock-summary .ss-sales04-workspace{flex:1 0 100%;min-width:0;padding:12px 0 0;border-top:1px solid #a8c1b7;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;color:#183e34}
+      #stock-summary .ss-sales04-heading{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;align-items:center}
+      #stock-summary .ss-sales04-heading strong{font-size:1rem}
+      #stock-summary .ss-sales04-tag{font:700 10px/1.2 system-ui;letter-spacing:.06em;background:#234d44;color:white;border-radius:6px;padding:4px 7px}
+      #stock-summary .ss-sales04-heading small{grid-column:1/-1;color:#415d55;font-size:.8rem}
+      #stock-summary .ss-sales04-shortcuts{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+      #stock-summary .ss-sales04-shortcuts button{font-family:inherit;font-size:.8125rem;font-weight:600;line-height:1.4;border:1px solid #9bb8ac;border-radius:20px;color:#143e32;background:linear-gradient(160deg,#fff,#eef5f1);padding:7px 12px;cursor:pointer}
+      #stock-summary .ss-sales04-shortcuts button:focus-visible{outline:2px solid #08785f;outline-offset:2px}
+      #stock-summary .ss-sales04-workspace>[role="status"]{flex-basis:100%;color:#854019}
       #stock-summary .stock-hero-toolbar{flex:1 0 100%;min-width:0;display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,1.25fr);gap:6px 14px;padding-top:11px;border-top:1px solid #b4cbbd;color:#29463a;font-size:.875rem}
       #stock-summary .stock-hero-account,#stock-summary .stock-hero-actions{min-width:0;align-self:start}
       #stock-summary .stock-hero-account:empty,#stock-summary .stock-hero-management:empty,#stock-summary .stock-hero-updated:empty{display:none}

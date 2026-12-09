@@ -116,3 +116,28 @@ test('browser adapter only sends authenticated scoped existing API and redacts s
   win.fetch=async()=>({ok:false,status:403,json:async()=>({error:'secret backend diagnostic'})});
   await assert.rejects(service.load(),e=>e.code==='permission-denied'&&!e.message.includes('secret'));
 });
+test('Sales04 route neither grants nor revokes price rights: exact server proof and protected catalog CAS apply even when notes are locked',async()=>{
+  for(const flag of [undefined,false,'true',true]){
+    const h=harness(),specNotes=clone(h.data.catalog.widgetState.privateContent.notesBySpec),stock=clone(h.data.stock.rows),methods=[];
+    h.data.catalog.permissions.pricesAndNotes=flag;
+    const service=createBrowserService({AAFStockAccess:{token:()=> 'aafsl.synthetic',isShared:()=>true},fetch:async(url,options)=>{
+      methods.push(options.method);
+      const data=await h.request(url.includes('?')?'?view=salesReport&catalogOnly=1':'',options.body?JSON.parse(options.body):null);
+      return {ok:true,status:200,json:async()=>data};
+    }});
+    const state=await service.load();assert.equal(state.canEdit,flag===true);
+    assert.equal(state.rows.find(r=>r.key===key).price,4);
+    if(flag!==true){
+      await assert.rejects(service.save([{key,price:6,currency:'USD'}]),{code:'permission-denied'});
+      assert.ok(!methods.includes('POST'));continue;
+    }
+    await assert.rejects(service.save([{key,price:6,currency:'USD',note:'not a price'}]),{code:'invalid-price'});
+    assert.equal(h.writes,0);
+    const result=await service.save([{key,price:6,currency:'USD'}]);assert.equal(result.changed,true);
+    assert.equal(h.writes,1);assert.equal(h.bodies[0].action,'saveSalesReport');
+    assert.deepEqual(h.data.stock.rows,stock);assert.deepEqual(h.data.catalog.widgetState.privateContent.notesBySpec,specNotes);
+    assert.equal(h.data.catalog.permissions.annotations,false);
+    h.data.catalog.permissions.pricesAndNotes=false;
+    await assert.rejects(service.save([{key,price:7,currency:'USD'}]),{code:'permission-denied'});assert.equal(h.writes,1);
+  }
+});
