@@ -7,17 +7,18 @@
     padding: 4px 0 18px;
   }
   body[data-aaf-premium] #stock-summary:not(.ss-export):not(.ss-overview-export) .ss-daily-overview .ss-kpi[data-stock-card] {
-    --card-ink: #183a45;
-    --card-muted: #283b40;
-    --card-accent: #223e49;
+    --card-ink: #102a34;
+    --card-muted: #12272d;
+    --card-accent: #102a34;
     --card-glass: 225, 237, 248;
     --card-line: rgba(53, 85, 102, .17);
     color: var(--card-ink);
-    background: linear-gradient(140deg, rgba(255,255,255,.76), rgba(var(--card-glass),.64) 42%, rgba(255,255,255,.6) 72%, rgba(255,255,255,.74));
-    border: 1px solid rgba(255,255,255,.8);
+    background: linear-gradient(140deg, rgba(255,255,255,.70), rgba(var(--card-glass),.60) 42%, rgba(255,255,255,.58) 72%, rgba(255,255,255,.70));
+    border: 1px solid rgba(255,255,255,.92);
     border-top: 1px solid #fff;
-    border-radius: 30px;
-    box-shadow: 0 20px 48px -24px rgba(13,39,54,.46), 0 3px 10px rgba(24,53,64,.1), inset 0 2px 0 rgba(255,255,255,.96), inset 1px 0 0 rgba(255,255,255,.7), inset -1px -1px 0 rgba(255,255,255,.55), 0 0 0 1px rgba(25,53,76,.12);
+    border-radius: 32px;
+    /* Edge reflections, not an opaque layer beneath the translucent face. */
+    box-shadow: inset 0 2px 1px rgba(255,255,255,.98), inset 2px 0 3px rgba(255,255,255,.72), inset -1px -2px 2px rgba(210,231,238,.65), inset 0 0 0 4px rgba(255,255,255,.12), 0 0 0 1px rgba(38,63,78,.2), 0 8px 18px -12px rgba(10,30,44,.48), 0 24px 52px -24px rgba(12,32,48,.38);
     padding: clamp(22px, 2.2vw, 32px);
     gap: 20px;
     min-width: 0;
@@ -29,23 +30,23 @@
     container-name: stock-card;
   }
   body[data-aaf-premium] #stock-summary:not(.ss-export):not(.ss-overview-export) .ss-daily-overview .ss-kpi[data-stock-card="sold"] {
-    --card-ink: #153f41;
-    --card-muted: #283b40;
-    --card-accent: #153c3e;
+    --card-ink: #0b2b2b;
+    --card-muted: #12272d;
+    --card-accent: #0b2b2b;
     --card-glass: 219, 242, 243;
     --card-line: rgba(23,105,108,.18);
   }
   body[data-aaf-premium] #stock-summary:not(.ss-export):not(.ss-overview-export) .ss-daily-overview .ss-kpi[data-stock-card="reserved"] {
-    --card-ink: #493316;
-    --card-muted: #283b40;
-    --card-accent: #493316;
+    --card-ink: #33230e;
+    --card-muted: #12272d;
+    --card-accent: #33230e;
     --card-glass: 247, 235, 213;
     --card-line: rgba(139,94,35,.2);
   }
   body[data-aaf-premium] #stock-summary:not(.ss-export):not(.ss-overview-export) .ss-daily-overview .ss-kpi[data-stock-card="free"] {
-    --card-ink: #193e31;
-    --card-muted: #283b40;
-    --card-accent: #153d2a;
+    --card-ink: #0d291b;
+    --card-muted: #12272d;
+    --card-accent: #0d291b;
     --card-glass: 221, 241, 229;
     --card-line: rgba(35,106,74,.18);
   }
@@ -123,7 +124,7 @@
   body[data-aaf-premium] #stock-summary .ss-daily-overview .ss-overview-value {
     border: 1px solid var(--card-line);
     border-radius: 18px;
-    background: rgba(255,255,255,.38);
+    background: rgba(255,255,255,.30);
     padding: 16px;
     gap: 9px;
     min-width: 0;
@@ -152,7 +153,7 @@
     gap: 18px;
     border-radius: 18px;
     border-color: var(--card-line);
-    background: rgba(255,255,255,.32);
+    background: rgba(255,255,255,.24);
   }
   body[data-aaf-premium] #stock-summary .ss-daily-overview .ss-physical-group-heading {
     font-size: .875rem;
@@ -222,8 +223,8 @@
     border: 1px solid transparent;
     border-radius: 999px;
     color: #f4f9ff;
-    background: linear-gradient(180deg, #304052 0%, #152131 48%, #0b1522 52%, #172638 100%) padding-box, linear-gradient(135deg, #9cd5ff, #477cb1 22%, #25384e 48%, #91b5cb 76%, #406892) border-box;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(125,179,222,.25), 0 2px 4px rgba(3,19,35,.2), 0 0 0 1px rgba(24,48,79,.15);
+    background: linear-gradient(180deg, #3b4959 0%, #2c3949 14%, #172331 42%, #0b1522 54%, #1b2c3e 88%, #304153 100%) padding-box, linear-gradient(135deg, #eef0eb 0%, #b9c9d6 18%, #557286 40%, #263c50 58%, #ddc9a5 82%, #e3edf3 100%) border-box;
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.48), inset 0 -1px 1px rgba(209,225,237,.24), inset 2px 0 4px rgba(255,255,255,.07), 0 1px 2px rgba(5,18,28,.28), 0 5px 10px -4px rgba(16,37,53,.3), 0 0 0 1px rgba(18,40,58,.22);
     font-size: .875rem;
     font-weight: 500;
     line-height: 1.5;
@@ -231,7 +232,7 @@
     cursor: pointer;
     transition: box-shadow 150ms ease, filter 150ms ease;
   }
-  body[data-aaf-premium] #stock-summary .ss-daily-overview button.ss-card-toggle:not(:disabled):hover { filter: brightness(1.14); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 3px 10px rgba(23,55,93,.25), 0 0 0 2px rgba(101,166,224,.25); }
+  body[data-aaf-premium] #stock-summary .ss-daily-overview button.ss-card-toggle:not(:disabled):hover { filter: brightness(1.08); box-shadow: inset 0 1px 1px rgba(255,255,255,.6), inset 0 -1px 1px rgba(209,225,237,.28), 0 5px 12px -3px rgba(16,37,53,.35), 0 0 0 1px rgba(205,191,158,.6); }
   body[data-aaf-premium] #stock-summary .ss-daily-overview button.ss-card-toggle:not(:disabled):active { filter: brightness(.95); box-shadow: inset 0 2px 5px rgba(0,0,0,.4), 0 0 0 1px rgba(101,166,224,.4); }
   body[data-aaf-premium] #stock-summary .ss-daily-overview button.ss-card-toggle:disabled { opacity: .55; cursor: not-allowed; }
   body[data-aaf-premium] #stock-summary .ss-daily-overview :is(button,summary,a,input,textarea,select):focus-visible {
@@ -264,8 +265,8 @@
 
   @supports ((backdrop-filter: blur(22px)) or (-webkit-backdrop-filter: blur(22px))) {
     body[data-aaf-premium] #stock-summary:not(.ss-export):not(.ss-overview-export) .ss-daily-overview .ss-kpi[data-stock-card] {
-      -webkit-backdrop-filter: blur(18px) saturate(1.35);
-      backdrop-filter: blur(18px) saturate(1.35);
+      -webkit-backdrop-filter: blur(14px) saturate(1.4);
+      backdrop-filter: blur(14px) saturate(1.4);
     }
   }
   @supports not ((backdrop-filter: blur(22px)) or (-webkit-backdrop-filter: blur(22px))) {
