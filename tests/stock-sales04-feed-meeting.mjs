@@ -62,7 +62,12 @@ function harness({logic,deny=false,real=false,gateDelay=null}={}){
  const find=r=>watch.findLast(x=>x.ref===r&&!x.off);
  const publish=async(rows=fakeDeals())=>{find('deals/month|==|'+month).fn(snap(rows));find('forecastLines/month|==|'+month).fn(snap([]));find('settings/general').fn(document({}));await tick();};
  return {win,doc,slot,feed,states,requests,timers,connections,watch,setAccess,sign,fakeDeals,find,snap,publish,logic,
-  get last(){return states.at(-1);},get body(){return slot.querySelector('tbody');},setKey:v=>key=v,setDeny:v=>gateDenied=v,advance:n=>time+=n};
+  get last(){return states.at(-1);},get body(){
+    // The direct Stock layout has one table per category. Assert every
+    // rendered product row, not just the first visible category.
+    const all=n=>n.tag==='tbody'?n.children:n.children.flatMap(all);
+    const children=all(slot);return {children,textContent:children.map(c=>c.textContent).join('')};
+  },setKey:v=>key=v,setDeny:v=>gateDenied=v,advance:n=>time+=n};
 }
 test('both independent authorizations required, no rows/zero on missing source; no portal or source password ever sent to stock server',async()=>{
  const h=harness({deny:true});assert.ok(!h.slot.querySelector('form'));h.setAccess();assert.equal(h.body.children.length,0);assert.equal(h.last.groups,null);

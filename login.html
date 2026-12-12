@@ -176,9 +176,15 @@ function detectDevice() {
 function logAttempt() {}
 // Only a fixed local destination is accepted; never redirect to an arbitrary URL.
 const stockSalesDestination = new URLSearchParams(location.search).get('next') === 'stock-sales';
-const loginDestination = role => stockSalesDestination && ['admin','sales','stock_viewer','stock_sales'].includes(role)
-  ? 'stock_manager.html?view=sales'
-  : role === 'stock_viewer' ? 'stock_manager.html' : role === 'purchase_material' ? 'purchase_material.html' : 'dashboard_home.html';
+const loginDestination = (role, verifiedUsername) => {
+  // Navigation only. A cached profile or a shared link is not an owner login.
+  const query = new URLSearchParams(location.search);
+  if (role === 'admin' && verifiedUsername === 'admin' && query.get('reauth') === '1' &&
+      query.getAll('next').length === 1 && query.get('next') === 'stock-direct') return 'stock_manager.html';
+  return stockSalesDestination && ['admin','sales','stock_viewer','stock_sales'].includes(role)
+    ? 'stock_manager.html?view=sales'
+    : role === 'stock_viewer' ? 'stock_manager.html' : role === 'purchase_material' ? 'purchase_material.html' : 'dashboard_home.html';
+};
 
 async function doLogin() {
   if(document.getElementById('btn-login').disabled)return;
@@ -254,7 +260,7 @@ async function doLogin() {
     sessionStorage.removeItem('aaf_stock_sales_link_v1');
   }
 
-  const target = loginDestination(found.role);
+  const target = loginDestination(found.role, bridgeSessionToken ? user : null);
   setTimeout(()=>{ window.location.href = target; }, 300);
 }
 

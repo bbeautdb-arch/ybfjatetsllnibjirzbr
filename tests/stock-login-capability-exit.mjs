@@ -77,6 +77,42 @@ test('fixed existing return routes are unchanged and never accept an external de
   }
 });
 
+test('stock-direct returns only a freshly authenticated owner to direct Stock, never upgrading Sales04',async()=>{
+  const search='?reauth=1&next=stock-direct';
+  const saved={aaf_user:JSON.stringify({username:'admin',role:'admin'})};
+  const r=harness({search,saved});
+  assert.equal(r.location.href,'');
+  assert.equal(r.values.get(capabilityKey),capability);
+  assert.equal(r.values.has('aaf_user'),false);
+  await r.login();r.timers.forEach(fn=>fn());
+  assert.equal(r.location.href,'stock_manager.html');
+  assert.equal(r.values.has(capabilityKey),false);
+  assert.equal(r.values.get('unrelated'),'keep');
+  assert.equal(r.fetches.length,1);
+  for(const reply of [validReply('another','admin'),validReply('admin','sales'),{...validReply(),bridgeSessionToken:null}]){
+    const failed=harness({search,reply});await failed.login();failed.timers.forEach(fn=>fn());
+    assert.equal(failed.location.href,'');
+    assert.equal(failed.values.has('aaf_user'),false);
+    assert.equal(failed.values.get(capabilityKey),capability);
+  }
+  for(const [username,role,expected] of [
+    ['nok','stock_viewer','dashboard_home.html'],['synthetic-buyer','purchase_material','purchase_material.html'],
+    ['vee','stock_viewer','stock_manager.html']
+  ]){
+    const other=harness({search,reply:validReply(username,role)});
+    await other.login(username);other.timers.forEach(fn=>fn());
+    assert.equal(other.location.href,expected);
+    assert.notEqual(JSON.parse(other.values.get('aaf_user')).role,'admin');
+  }
+  const cached=harness({search:'?next=stock-direct',saved});
+  assert.equal(cached.location.href,'dashboard_home.html');
+  assert.equal(cached.values.get(capabilityKey),capability);
+  for(const next of ['?next=stock-direct',search+'&next=stock-sales',search+'%2F%2Finvalid.example']){
+    const other=harness({search:next});await other.login();other.timers.forEach(fn=>fn());
+    assert.equal(other.location.href,'dashboard_home.html');
+  }
+});
+
 test('new purchasing username clears capability only after verified purchaser session and cannot acquire another role',async()=>{
   const username='synthetic-new-purchaser';
   const accepted=harness({reply:validReply(username,'purchase_material')});await accepted.login(username);

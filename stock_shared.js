@@ -112,7 +112,12 @@
     document.querySelectorAll('[data-draft],[data-price],[data-currency]').forEach(x=>{x.value=draftValue(x.dataset.draft||(x.dataset.price?'price':'currency'),x.dataset.key||x.dataset.price||x.dataset.currency,x.value);});
   };
   function accept(data,refreshReport=false){assertCurrentResponse(data);if(shared&&data.revision!==shared.revision){reportData=null;reportDataDay=null;$('download-stock-report').disabled=true;}accessDenied=false;lastReportRetryAt=Date.now();shared=data;user=data.actor;currentStockData=data.rows;globalExchangeRate=data.exchangeRate;priceDB=Object.fromEntries(data.rows.map(r=>[r.key,r.priceObj]));
-    window.AAFSales04Workspace?.bind({salesView:salesLink,revision:data.revision,reportDate:data.report?.reportDate});
+    // Read only the accepted Physical rows, never the filtered screen,
+    // previously reserved Free, local compatibility cache or editor drafts.
+    const warehouse=salesLink?{revision:data.revision,reportDate:data.report?.reportDate,
+      rows:data.rows.map(r=>({id:r.key,widthMm:Number(r.w),lengthMm:Number(r.l),thicknessMm:Number(r.t),
+        grade:r.grade,unit:r.unit,physical:r.qty}))}:null;
+    window.AAFSales04Workspace?.bind({salesView:salesLink,revision:data.revision,reportDate:data.report?.reportDate,warehouse});
     $('stock-summary').hidden=false;window.AAFStockLinks?.update(data);
     window.AAFSalesPreview?.setAccess?.({...controllerEvidence(data),refreshReport});
     window.AAFOrderReview?.setAccess?.({...controllerEvidence(data),ok:data.ok,actor:data.actor,permissions:data.permissions,annotationAccess:data.annotationAccess,refreshReport,currentMonthSold:data.currentMonthSold,currentAllocation:data.currentAllocation});

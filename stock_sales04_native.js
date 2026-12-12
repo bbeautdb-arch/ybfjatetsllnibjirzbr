@@ -59,7 +59,7 @@ export function createSales04Native({libraries=loadSDK,env=globalThis,now=Date.n
     user=null;auth=null;db=null;app=null;
   }
   let paused=false;
-  const controller=Object.freeze({close,
+  const controller=Object.freeze({close,refresh:()=>restart(),
     pause(){if(!closed){paused=true;clearCycle();}},
     recheck(){if(!closed&&paused){paused=false;void restart();}}
   });
@@ -94,6 +94,7 @@ export function createSales04Native({libraries=loadSDK,env=globalThis,now=Date.n
     env.clearTimeout(deadline);deadline=null;
     const stamp=++sequence,capturedAt=new Date(now()).toISOString();
     const input={month,deals:rows(lanes.deals),forecastLines:rows(lanes.forecastLines),scChildren,
+      targets:server(lanes.targets)?rows(lanes.targets):null,targetVerified:server(lanes.targets),
       settings:lanes.settings.exists()?lanes.settings.data():{},capturedAt,serverVerified:true};
     const computed=readMonthlyTotals(input);
     if(typeof computed?.then==='function')signalState('pending','pending');
@@ -136,6 +137,11 @@ export function createSales04Native({libraries=loadSDK,env=globalThis,now=Date.n
       for(const c of ['deals','forecastLines'])
         listen(g,sdk.query(sdk.collection(db,c),sdk.where('month','==',month)),s=>{lanes[c]=s;if(c==='deals')syncChildren(g);commit(g);},sourceStops);
       listen(g,sdk.doc(db,'settings','general'),s=>{lanes.settings=s;commit(g);},sourceStops);
+      // Optional, independently authorized. A missing permission is not
+      // proof of an empty targets collection or a company-default target.
+      const targetQuery=sdk.query(sdk.collection(db,'targets'),sdk.where('month','==',month));
+      const targetChange=s=>{if(guard(g)){lanes.targets=server(s)?s:null;commit(g);}};
+      sourceStops.push(sdk.onSnapshot(targetQuery,{includeMetadataChanges:true},targetChange,()=>targetChange(null)));
       if(guard(g))renew=env.setTimeout(()=>void restart(),Math.min(180000,Math.max(1000,expires-now()-5000)));
     }catch(e){if(current()&&g===epoch)stopError(e);}
   }

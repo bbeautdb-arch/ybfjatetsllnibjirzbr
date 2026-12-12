@@ -8,11 +8,15 @@
   let state={state:'pending',month:dateMonth(),reason:'เชื่อมบัญชีฝ่ายขายของคุณเพื่ออ่านหน้า 09',groups:null},meeting=null;
   function draw(){if(access){
     const slot=win.document.getElementById('stock-sales04-meeting-slot');
-    if(slot&&win.AAFSales04MeetingUI){if(!ui)ui=win.AAFSales04MeetingUI.create(win.document,slot,connect,disconnect);ui.update(state,meeting);}
+    if(slot&&win.AAFSales04MeetingUI){if(!ui)ui=win.AAFSales04MeetingUI.create(win.document,slot,connect,disconnect,refresh);ui.update(state,meeting);}
   }for(const fn of listeners)fn(state);}
   function pending(reason,connected=false){state={state:'pending',month:dateMonth(),reason,capturedAt:null,groups:null,connected};meeting=null;draw();}
   function halt(){epoch++;lastGate=0;checking=false;abort?.abort();abort=null;session?.close();session=null;win.clearInterval(timer);timer=null;}
   function disconnect(){halt();pending('เชื่อมบัญชีฝ่ายขายของคุณเพื่ออ่านหน้า 09');}
+  function refresh(){
+    if(!session||!access||accountKey!==win.AAFStockAccess?.token()||state.month!==dateMonth()||Date.now()-lastGate>95000){disconnect();return;}
+    session.refresh?.();
+  }
   function clear(){halt();access=null;accountKey=null;meeting=null;ui?.clear();ui=null;pending('รอยืนยันสิทธิ์หน้าสต๊อก');}
   async function read(view,signal,key){
     const response=await win.fetch(api+view,{headers:{Authorization:'Bearer '+key},signal,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
@@ -40,7 +44,7 @@
       if(!/^text\/javascript\b/i.test(script.headers.get('content-type')||''))throw Error('ยังอ่านตัวคำนวณหน้า 09 รุ่นปัจจุบันไม่ได้');
       const source=await script.text();if(!same())return;
       moduleURL=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
-      const [logic,native]=await Promise.all([import(moduleURL),import('./stock_sales04_native.js?v=20261213-recheck-v2')]);
+      const [logic,native]=await Promise.all([import(moduleURL),import('./stock_sales04_native.js?v=20261213-stock-layout-v3')]);
       if(!same())return;
       const current=()=>same()&&Date.now()-lastGate<=95000;
       let candidate=null,paused=false;
@@ -69,7 +73,7 @@
       timer=win.setInterval(heartbeat,30000);
       signal.addEventListener('abort',()=>{candidate=null;},{once:true});
       const live=await native.openSales04Native({email,password,month:m,isCurrent:current,signal,getParents:logic.getParents,
-        readMonthlyTotals(input){const p=logic.readMeetingProjection({...input,revision:a.revision,reportDate:a.reportDate});candidate=p.meeting;return p.totals;},
+        readMonthlyTotals(input){const p=logic.readMeetingProjection({...input,layout:'stock-meeting-v2',warehouse:a.warehouse,revision:a.revision,reportDate:a.reportDate});candidate=p.meeting;return p.totals;},
         onState(v){
           if(!same())return;
           if(v.status==='error'){fail(v.message||'ยังอ่านหน้า 09 ไม่ได้');return;}
@@ -78,7 +82,7 @@
           const t=v.totals;
           if(t?.month!==m||!t.groups||candidate?.month!==m||t.capturedAt!==candidate.capturedAt||!Array.isArray(candidate.rows)||!['ready','partial'].includes(t.state)){candidate=null;pending('ยังยืนยันรายการกับยอดรวมไม่ได้');return;}
           state={state:t.state==='ready'?'live':'partial',month:m,capturedAt:t.capturedAt,reason:t.state==='partial'?'แสดงเฉพาะรายการที่ยืนยันได้':'',groups:t.groups,connected:true};
-          meeting=candidate;candidate=null;draw();
+          meeting=candidate;candidate=null;state.breakdown=meeting.breakdown;draw();
         }});
       if(!same())live.close();else session=live;
     }catch(e){fail(problem(e)||(e?.name==='AbortError'?'การอ่านถูกยกเลิก':'เชื่อมหน้า 09 ไม่สำเร็จ · ตรวจบัญชี สิทธิ์ และเครือข่ายแล้วลองอีกครั้ง'));}
@@ -89,10 +93,10 @@
     const key=win.AAFStockAccess?.token();
     if(!key){clear();return;}
     if(access?.revision===a.revision&&access?.reportDate===a.reportDate&&accountKey===key)return;
-    halt();accountKey=key;access={revision:a.revision,reportDate:a.reportDate};pending('เชื่อมบัญชีฝ่ายขายของคุณเพื่ออ่านรายการและยอดสดจากหน้า 09');
+    halt();accountKey=key;access={revision:a.revision,reportDate:a.reportDate,warehouse:a.warehouse};pending('เชื่อมบัญชีฝ่ายขายของคุณเพื่ออ่านรายการและยอดสดจากหน้า 09');
   }
   function mount(host){if(!access||!host)return;draw();
-    if(!host.firstElementChild){const b=win.document.createElement('button');b.type='button';b.textContent='ไปที่ประชุมติดตามยอดการขาย';b.addEventListener('click',()=>{const x=win.document.querySelector('#stock-sales04-meeting-slot:not([hidden]) .s04-meeting');x?.focus({preventScroll:true});x?.scrollIntoView({block:'start'});});host.append(b);}
+    if(!host.firstElementChild){const b=win.document.createElement('button');b.type='button';b.textContent='ไปที่ประชุมติดตามยอดการขาย';b.addEventListener('click',()=>{const x=win.document.querySelector('#stock-sales04-meeting-slot:not([hidden]) .s04-meeting');if(x){x.open=true;x.focus({preventScroll:true});x.scrollIntoView({block:'start'});}});host.append(b);}
   }
   win.addEventListener('pagehide',()=>{disconnect();});
   win.AAFSales04Feed=Object.freeze({setAccess,clear,mount,subscribe(fn){listeners.add(fn);fn(state);return()=>listeners.delete(fn);},openCategory(id){

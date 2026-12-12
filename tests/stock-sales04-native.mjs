@@ -32,6 +32,26 @@ function harness(opts={}){
   return {call,base,send,env,doc,deals,forecasts,settings,states,apps,deletes,watch,find,inputs,timers,abort,params,
    get logins(){return loginCount;},role:r=>role=r,advance:n=>clock+=n,current:v=>current=v,hold:v=>rawPromise=v};
 }
+test('month target needs fresh proof independently of the live month sales',async()=>{
+ const h=harness(),ctl=await h.call(),ref='targets/month|==|'+month;
+ h.base();await tick();
+ assert.equal(h.inputs.at(-1).targetVerified,false);
+ const target={id:'t',month,companySheets:321};
+ h.send(ref,query([target]));await tick();
+ assert.equal(h.inputs.at(-1).targetVerified,true);
+ assert.equal(h.inputs.at(-1).targets[0].companySheets,321);
+ for(const key of ['fromCache','hasPendingWrites']){
+   h.send(ref,query([target],{...meta,[key]:true}));await tick();
+   assert.equal(h.inputs.at(-1).targetVerified,false);
+   assert.equal(h.inputs.at(-1).targets,null);
+   h.send(ref,query([target]));await tick();
+ }
+ h.find(ref).error(denied());await tick();
+ assert.equal(h.inputs.at(-1).targetVerified,false);
+ assert.equal(h.inputs.at(-1).targets,null);
+ assert.equal(h.states.at(-1).status,'live');
+ ctl.close();assert.ok(h.watch.every(w=>w.off));
+});
 test('fresh explicit isolated login + complete unfiltered month and both SC lanes precede the first total',async()=>{
  const h=harness(),ctl=await h.call();h.base([{id:'SC-1',parent:true}]);await tick();
  assert.equal(h.inputs.length,0);
