@@ -58,7 +58,13 @@
       status.textContent=(state.state==='live'?'ข้อมูลสดหน้า 09 · '+time:state.state==='partial'?'ข้อมูลบางส่วนจากหน้า 09 · '+time+' · ':'')+(state.reason||'');
       const connected=!!meeting||state.connected===true;accessBox.hidden=connected;logoff.hidden=!connected;paint();
     }
-    function go(id){if(!meeting||!choose(id))return false;section.focus({preventScroll:true});section.scrollIntoView({block:'start'});return true;}
+    function go(id){
+      if(!meeting||!Object.hasOwn(categories,id))return false;
+      // A card represents its whole category, independent of a previous search.
+      search='';controls.querySelector('input').value='';
+      choose(id);tableWrap.scrollTop=0;
+      section.focus({preventScroll:true});section.scrollIntoView({block:'start'});return true;
+    }
     function clear(){meeting=null;category='all';search='';if(section)section.remove();section=null;body=null;slot.hidden=true;}
     return {update,go,clear};
   }

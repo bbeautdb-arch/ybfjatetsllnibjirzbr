@@ -58,7 +58,11 @@ export function createSales04Native({libraries=loadSDK,env=globalThis,now=Date.n
     if(app)try{Promise.resolve(sdk.deleteApp(app)).catch(()=>{});}catch{}
     user=null;auth=null;db=null;app=null;
   }
-  const controller=Object.freeze({close});
+  let paused=false;
+  const controller=Object.freeze({close,
+    pause(){if(!closed){paused=true;clearCycle();}},
+    recheck(){if(!closed&&paused){paused=false;void restart();}}
+  });
   function stopError(e){signalState('error',reason(e));close();}
   function guard(g){
     if(!current()){close();return false;}
@@ -116,6 +120,7 @@ export function createSales04Native({libraries=loadSDK,env=globalThis,now=Date.n
   async function restart(){
     clearCycle();const g=epoch;
     if(!current()){close();return;}
+    if(paused)return;
     if(!online()||!visible()){signalState('pending',online()?'hidden':'offline');return;}
     if(!user)return;
     pending();

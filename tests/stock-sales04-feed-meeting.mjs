@@ -81,6 +81,31 @@ test('paired native aggregate & meeting source show real customer rows, group na
  h.find('deals/month|==|'+month).error({code:'permission-denied'});assert.equal(h.last.state,'pending');assert.equal(h.last.groups,null);assert.equal(h.body.children.length,0);
  h.feed.clear();assert.equal(h.slot.hidden,true);assert.equal(h.slot.children.length,0);assert.ok(h.watch.every(s=>s.off));
 });
+test('both external card jumps show the entire category from the top without changing the source or the totals',async()=>{
+ const h=harness({real:true});h.setAccess();await h.sign();await h.publish();
+ const search=h.slot.find(n=>n.type==='search'),scroll=h.slot.find(n=>n.className==='s04-scroll');
+ const prior=h.last,reads=h.requests.length;
+ for(const [filter,category,customer] of [['Synthetic A','negotiation','Synthetic B'],['Synthetic B','waiting','Synthetic A']]){
+  search.value=filter;await search.fire('input');scroll.scrollTop=265;
+  assert.equal(h.feed.openCategory(category),true);assert.equal(search.value,'');assert.equal(scroll.scrollTop,0);
+  assert.equal(h.body.children.length,1);assert.ok(h.body.textContent.includes(customer));assert.equal(h.last,prior);
+ }
+ assert.equal(h.requests.length,reads);h.feed.clear();
+});
+test('brief outage hides rows until both authorizations and fresh snapshots recover, while denial stops the session',async()=>{
+ const h=harness({real:true});h.setAccess();await h.sign();await h.publish();
+ const beat=()=>Promise.all([...h.timers.keys()].map(fn=>fn()));
+ const fetch=h.win.fetch,old=h.find('deals/month|==|'+month).fn;
+ h.win.fetch=async()=>({ok:false,status:503});h.advance(30000);await beat();
+ assert.equal(h.last.groups,null);assert.equal(h.body.children.length,0);assert.equal(h.last.connected,true);
+ h.win.dispatchEvent(new Event('online'));await tick();assert.ok(!h.find('deals/month|==|'+month));
+ old(h.snap(h.fakeDeals()));await tick();assert.equal(h.last.groups,null);
+ h.win.fetch=fetch;h.advance(30000);await beat();await tick();assert.equal(h.last.groups,null);
+ const changed=h.fakeDeals();changed[0].sheets=38;await h.publish(changed);
+ assert.equal(h.last.groups.confirmed.sheets,38);assert.equal(h.connections.length,1);
+ h.setDeny(true);await beat();assert.equal(h.last.groups,null);assert.equal(h.timers.size,0);
+ assert.match(h.last.reason,/หมดอายุ/);assert.equal(h.body.children.length,0);h.feed.clear();
+});
 test('unmatched capture cannot paint a meeting, and callbacks from a reconnected or cleared source cannot replay a candidate',async()=>{
  const h=harness();h.setAccess();await h.sign();const first=h.connections[0],input={month,capturedAt:'2026-12-20T10:00:00.000Z',deals:h.fakeDeals()};
  const t=first.readMonthlyTotals(input);first.onState({status:'live',totals:{...t,capturedAt:'2026-12-20T09:59:59.000Z'}});assert.equal(h.body.children.length,0);
